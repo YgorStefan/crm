@@ -449,6 +449,10 @@ class TaskController extends Controller
             $this->rejectTaskRequest('Título e prazo são obrigatórios.');
             return;
         }
+        if (mb_strlen($title) > Task::TITLE_MAX_CHARS) {
+            $this->rejectTaskRequest('Título deve ter no máximo ' . Task::TITLE_MAX_CHARS . ' caracteres.');
+            return;
+        }
 
         $dueDate = self::parseDueDate((string) $dueDate);
         if ($dueDate === null) {
@@ -578,6 +582,10 @@ class TaskController extends Controller
             $title = $this->input('title');
             if ($title === '') {
                 $this->rejectTaskRequest('Título é obrigatório.');
+                return;
+            }
+            if (mb_strlen($title) > Task::TITLE_MAX_CHARS) {
+                $this->rejectTaskRequest('Título deve ter no máximo ' . Task::TITLE_MAX_CHARS . ' caracteres.');
                 return;
             }
             $data['title'] = $title;

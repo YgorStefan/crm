@@ -12,6 +12,9 @@ class Task extends Model
     public const INVALID_ASSIGNEE = 1;
     public const INVALID_CLIENT   = 2;
 
+    // a coluna title e varchar(200).
+    public const TITLE_MAX_CHARS = 200;
+
     // bits de google_changed_fields: o que vai ao google e mudou no crm desde o
     // ultimo envio, para o patch levar so isso e nao desfazer o que mudou la.
     public const GOOGLE_TITLE       = 1;

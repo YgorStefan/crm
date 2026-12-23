@@ -373,6 +373,34 @@ class TaskStoreValidationTest extends TestCase
         $this->assertRespondeuErro($this->updateResponse(999), 404, 'Tarefa não encontrada.');
     }
 
+    public function testTituloAcimaDoLimiteViaAjaxRecebe422(): void
+    {
+        $_SERVER['HTTP_X_REQUESTED_WITH'] = 'XMLHttpRequest';
+        $_POST['title'] = str_repeat('é', 201);
+
+        $this->assertRespondeu422($this->storeResponse(), 'Título deve ter no máximo 200 caracteres.');
+        $this->assertNenhumaTarefaGravada();
+    }
+
+    public function testTituloNoLimiteContaLetraENaoByte(): void
+    {
+        $_SERVER['HTTP_X_REQUESTED_WITH'] = 'XMLHttpRequest';
+        $_POST['title'] = str_repeat('é', 200);
+
+        $this->assertSame(200, $this->storeResponse()->status);
+        $this->assertSame(str_repeat('é', 200), $this->unicaTarefa()['title']);
+    }
+
+    public function testEdicaoComTituloAcimaDoLimiteViaAjaxRecebe422(): void
+    {
+        $_SERVER['HTTP_X_REQUESTED_WITH'] = 'XMLHttpRequest';
+        $id = $this->tarefaExistente();
+        $_POST = ['title' => str_repeat('é', 201)];
+
+        $this->assertRespondeu422($this->updateResponse($id), 'Título deve ter no máximo 200 caracteres.');
+        $this->assertSame('Tarefa existente', $this->unicaTarefa()['title']);
+    }
+
     private function codigoDaRecusaDoModel(callable $acao): int
     {
         try {
