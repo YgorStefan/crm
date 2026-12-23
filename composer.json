@@ -19,6 +19,6 @@
     },
     "scripts-descriptions": {
         "analyse": "Analise estatica (PHPStan nivel 5). O --memory-limit e obrigatorio: com os 128M padrao a analise aborta no meio e reporta zero erro, parecendo aprovada.",
-        "format": "Formata com Pint. Ainda NAO adotado: reescreveria 65 dos 97 arquivos, entao rode so quando decidir bancar esse commit."
+        "format": "Formata com Pint. Ainda NAO adotado: reescreveria quase todos os arquivos PHP, entao rode so quando decidir bancar esse commit."
     }
 }
