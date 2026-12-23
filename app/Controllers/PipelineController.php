@@ -104,8 +104,14 @@ class PipelineController extends Controller
         $this->requireRole('admin');
         $id = (int) ($params['id'] ?? 0);
 
-        if ($this->stages->hasClients($id)) {
+        $clients = $this->stages->countClients($id);
+        if ($clients['active'] > 0) {
             $this->flash('error', 'Não é possível excluir uma etapa que possui clientes. Mova-os primeiro.');
+            $this->redirect('/pipeline/stages');
+            return;
+        }
+        if ($clients['removed'] > 0) {
+            $this->flash('error', 'Não é possível excluir esta etapa: ainda há clientes removidos ligados a ela.');
             $this->redirect('/pipeline/stages');
             return;
         }
@@ -131,6 +137,10 @@ class PipelineController extends Controller
         }
 
         $ok = $this->stages->update($id, ['name' => $name, 'color' => $color]);
+        if (!$ok) {
+            $this->json(['success' => false, 'message' => 'Etapa não encontrada.'], 404);
+            return;
+        }
 
         $this->json([
             'success' => $ok,
