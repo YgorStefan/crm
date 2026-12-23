@@ -126,6 +126,31 @@ class InteractionTenantIsolationTest extends TestCase
         $this->assertFalse((new Interaction())->findById($id));
     }
 
+    /** @return array{description: string, type: string, occurred_at: string} */
+    private function camposDaCriacao(): array
+    {
+        return ['description' => 'Interação de teste', 'type' => 'note', 'occurred_at' => '2026-06-15 10:00:00'];
+    }
+
+    public function testSalvarInteracaoSemMudarNadaContaComoSalva(): void
+    {
+        $id = $this->createInteractionInTenant(self::TENANT_A, 10, 1);
+
+        $_SESSION['tenant_id'] = self::TENANT_A;
+        $this->assertTrue((new Interaction())->update($id, $this->camposDaCriacao()));
+    }
+
+    public function testUpdateNaoAlcancaInteracaoDeOutroTenant(): void
+    {
+        $id = $this->createInteractionInTenant(self::TENANT_A, 10, 1);
+
+        $_SESSION['tenant_id'] = self::TENANT_B;
+        $this->assertFalse((new Interaction())->update($id, ['description' => 'Tomada'] + $this->camposDaCriacao()));
+
+        $_SESSION['tenant_id'] = self::TENANT_A;
+        $this->assertSame('Interação de teste', (new Interaction())->findById($id)['description']);
+    }
+
     public function testCreateRejeitaClienteDeOutroTenant(): void
     {
         $this->expectException(\InvalidArgumentException::class);

@@ -564,34 +564,30 @@ class Task extends Model
         \DateTime $horizon,
         array $parentData
     ): bool {
-        $interval = match ($type) {
-            'weekly'  => new \DateInterval('P7D'),
-            'monthly' => new \DateInterval('P1M'),
-            'yearly'  => new \DateInterval('P1Y'),
-            default   => null,
-        };
-        if ($interval === null) return false;
+        if (!in_array($type, ['weekly', 'monthly', 'yearly'], true)) return false;
 
         $tenantId = $this->currentTenantId();
 
         $stmt = $this->db->prepare(
-            "SELECT MAX(due_date) FROM tasks
+            "SELECT due_date FROM tasks
              WHERE recurrence_parent_id = :pid
-               AND tenant_id = :tn"
+               AND tenant_id = :tn
+             ORDER BY due_date DESC
+             LIMIT 12"
         );
         $stmt->execute([':pid' => $parentId, ':tn' => $tenantId]);
-        $latestDate = $stmt->fetchColumn();
+        $recent = array_map(static fn (string $due): \DateTime => new \DateTime($due), $stmt->fetchAll(\PDO::FETCH_COLUMN));
 
-        $next = $latestDate
-            ? (new \DateTime($latestDate))->add($interval)
-            : (clone $parentDate)->add($interval);
+
+        $day  = self::seriesDay($recent, $parentDate);
+        $next = self::nextOccurrence($recent[0] ?? $parentDate, $day, $type);
 
         // tanto a primeira geracao quanto a volta de uma serie parada (responsavel que
         // ficou inativo) comecam na primeira ocorrencia a partir de agora, senao o
         // calendario recebe de uma vez as ocorrencias do periodo parado, ja vencidas.
         $now = new \DateTime();
         while ($next < $now) {
-            $next->add($interval);
+            $next = self::nextOccurrence($next, $day, $type);
         }
 
         if ($next > $horizon) return false;
@@ -610,7 +606,7 @@ class Task extends Model
             $params[":pa{$i}"] = $parentId;
             $params[":cb{$i}"] = $parentData['created_by'];
             $params[":tn{$i}"] = $tenantId;
-            $next->add($interval);
+            $next = self::nextOccurrence($next, $day, $type);
             $i++;
         }
 
@@ -626,6 +622,49 @@ class Task extends Model
         );
         $insert->execute($params);
         return true;
+    }
+
+    /**
+     * dia do mes da proxima ocorrencia, que segue o da ultima. a excecao e a
+     * ultima que esta no fim do mes: ali o dia dela pode ser o da serie cortado
+     * pelo mes curto (o 31 que virou 30), e quem diz e a maioria das outras.
+     *
+     * @param list<\DateTime> $recent ultimas ocorrencias, da mais nova para a mais antiga
+     */
+    private static function seriesDay(array $recent, \DateTime $template): int
+    {
+        $last = $recent[0] ?? $template;
+        $day  = (int) $last->format('j');
+        if ($day < (int) $last->format('t')) {
+            return $day;
+        }
+
+        $dates = [...$recent, $template];
+        $best  = 0;
+        for ($candidate = $day; $candidate <= 31; $candidate++) {
+            $votes = count(array_filter($dates, static fn (\DateTime $due): bool => self::onDay($due, $candidate) == $due));
+            if ($votes > $best) {
+                [$day, $best] = [$candidate, $votes];
+            }
+        }
+        return $day;
+    }
+
+    /** o dia pedido no mes da data, ou o ultimo do mes quando ele e mais curto */
+    private static function onDay(\DateTime $date, int $day): \DateTime
+    {
+        return (clone $date)->setDate((int) $date->format('Y'), (int) $date->format('n'), min($day, (int) $date->format('t')));
+    }
+
+    public static function nextOccurrence(\DateTime $from, int $day, string $type): \DateTime
+    {
+        if ($type === 'weekly') {
+            return (clone $from)->modify('+7 days');
+        }
+        // o passo parte do dia 1 porque somar um mes ao dia 31 cai no comeco do
+        // mes depois do curto, e a serie ficava nesse dia para sempre.
+        $first = (clone $from)->modify('first day of this month')->modify($type === 'yearly' ? '+1 year' : '+1 month');
+        return self::onDay($first, $day);
     }
 
     public function cancelRecurrence(int $parentId): void

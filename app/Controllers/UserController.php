@@ -13,6 +13,8 @@ use App\Services\Google\GoogleConfig;
 
 class UserController extends Controller
 {
+    private const MSG_EMAIL_IN_USE = 'Este e-mail já está em uso por outro usuário, ativo ou desativado.';
+
     public function __construct(
         private User $users = new User(),
     ) {}
@@ -69,6 +71,12 @@ class UserController extends Controller
 
         if (empty($name) || strlen($password) < MIN_PASSWORD_LENGTH) {
             $this->flash('error', 'Preencha todos os campos. Senha mínima: ' . MIN_PASSWORD_LENGTH . ' caracteres.');
+            $this->redirect('/admin/users/create');
+            return;
+        }
+
+        if ($this->users->emailOwnerId($email) !== null) {
+            $this->flash('error', self::MSG_EMAIL_IN_USE);
             $this->redirect('/admin/users/create');
             return;
         }
@@ -136,6 +144,13 @@ class UserController extends Controller
             'is_active' => isset($_POST['is_active']) ? 1 : 0,
         ];
 
+        $error = $this->updateError($id, $data);
+        if ($error !== null) {
+            $this->flash('error', $error);
+            $this->redirect('/admin/users/' . $id . '/edit');
+            return;
+        }
+
         // Atualiza senha apenas se foi preenchida
         $newPassword = $_POST['password'] ?? '';
         if (!empty($newPassword)) {
@@ -152,15 +167,31 @@ class UserController extends Controller
             $this->disconnectGoogle($id);
         }
 
-        // Atualiza a sessão se o admin editou o próprio perfil
+        // o admin que editou o próprio perfil segue logado mesmo com senha nova
         if ($id === (int) ($_SESSION['user']['id'] ?? 0)) {
-            $_SESSION['user']['name']   = $data['name'];
-            $_SESSION['user']['email']  = $data['email'];
-            $_SESSION['user']['role']   = $data['role'];
+            $_SESSION['user'] = User::sessionData((array) $this->users->findById($id));
         }
 
         $this->flash('success', 'Usuário atualizado com sucesso!');
         $this->redirect('/admin/users');
+    }
+
+    /** @param array{name: string, email: string, role: string, is_active: int} $data */
+    private function updateError(int $id, array $data): ?string
+    {
+        if ($data['name'] === '') {
+            return 'O nome é obrigatório.';
+        }
+        if (!in_array($this->users->emailOwnerId($data['email']), [null, $id], true)) {
+            return self::MSG_EMAIL_IN_USE;
+        }
+        // sem outro admin para desfazer, a organizacao ficaria sem ninguem que
+        // abre a tela de usuarios.
+        $isSelf = $id === (int) ($_SESSION['user']['id'] ?? 0);
+        if ($isSelf && ($data['is_active'] === 0 || $data['role'] !== 'admin')) {
+            return 'Você não pode desativar a própria conta nem tirar o próprio acesso de administrador.';
+        }
+        return null;
     }
 
     /**

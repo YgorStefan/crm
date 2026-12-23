@@ -172,6 +172,15 @@ abstract class Controller
         return isset($_POST[$key]) ? trim((string) $_POST[$key]) : $default;
     }
 
+    /** Data no formato YYYY-MM-DD que existe no calendário. */
+    protected static function isRealDate(string $value): bool
+    {
+        // o php aceita 31 de fevereiro e o empurra para marco, entao a data so
+        // vale quando sai igual ao que entrou.
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+        return $date !== false && $date->format('Y-m-d') === $value;
+    }
+
     /**
      * Lê página e itens-por-página da query string, validando contra a lista
      * de limites permitidos e persistindo a escolha em sessão por módulo

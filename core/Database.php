@@ -87,13 +87,15 @@ class Database
             } catch (PDOException $e) {
                 // Em produção não tem mensagens de erro do banco para o usuário.
                 // Logamos internamente e mostramos uma mensagem genérica.
-                $env = defined('APP_ENV') ? APP_ENV : 'development';
+                $env = defined('APP_ENV') ? APP_ENV : 'production';
                 if ($env === 'development') {
                     // Em desenvolvimento, mostramos o erro completo para facilitar debug
                     die('Erro de conexão com o banco de dados: ' . $e->getMessage());
                 } else {
                     // Em produção, log silencioso + mensagem amigável
                     (new Logger())->error('[CRM] Falha na conexão PDO', ['message' => $e->getMessage()]);
+                    // sem o status, a tela de banco fora do ar sairia com 200 e passaria por pagina normal.
+                    http_response_code(503);
                     die('Serviço temporariamente indisponível. Tente novamente em instantes.');
                 }
             }

@@ -68,8 +68,7 @@ unset($_jsV);
             <?php foreach ($stages as $stage): ?>
                 <div class="px-5 py-3 flex items-center gap-3" data-stage-id="<?= $stage['id'] ?>"
                     data-stage-name="<?= htmlspecialchars($stage['name'], ENT_QUOTES, 'UTF-8') ?>"
-                    data-stage-color="<?= htmlspecialchars($stage['color'], ENT_QUOTES, 'UTF-8') ?>"
-                    data-client-count="<?= (int)($stage['client_count'] ?? 0) ?>">
+                    data-stage-color="<?= htmlspecialchars($stage['color'], ENT_QUOTES, 'UTF-8') ?>">
 
                     <!-- MODO VISUALIZAÇÃO -->
                     <div class="view-mode flex items-center gap-3 flex-1">

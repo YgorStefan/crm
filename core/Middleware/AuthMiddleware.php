@@ -4,6 +4,8 @@
 
 namespace Core\Middleware;
 
+use App\Models\User;
+
 class AuthMiddleware
 {
     /**
@@ -51,6 +53,19 @@ class AuthMiddleware
             return;
         }
 
+        // o login vale enquanto o usuario existir, estiver ativo e com a mesma
+        // senha. sem esta leitura, quem fosse desativado ou rebaixado seguia com o
+        // acesso antigo enquanto a aba ficasse aberta, e um admin desativado podia
+        // ate se reativar.
+        $user = $this->currentUser((int) $_SESSION['user']['id']);
+        $mark = (string) ($_SESSION['user']['auth_mark'] ?? '');
+        if ($user === null || !hash_equals($user['auth_mark'], $mark)) {
+            $this->destroySession();
+            $this->redirect(APP_URL . '/login?ended=1');
+            return;
+        }
+        $_SESSION['user'] = $user;
+
         // Atualiza o timestamp de última atividade
         $_SESSION['last_activity'] = time();
 
@@ -67,6 +82,22 @@ class AuthMiddleware
                 $this->redirect(APP_URL . '/profile/change-password');
             }
         }
+    }
+
+    /**
+     * Dados atuais do usuário da sessão, ou null se ele não existe mais na
+     * organização ou está desativado. Método próprio para os testes que não
+     * usam banco.
+     *
+     * @return array{id: int, name: string, email: string, role: string, password_must_change: bool, auth_mark: string}|null
+     */
+    protected function currentUser(int $id): ?array
+    {
+        if (!isset($_SESSION['tenant_id'])) {
+            return null;
+        }
+        $user = (new User())->findById($id);
+        return is_array($user) && (int) $user['is_active'] === 1 ? User::sessionData($user) : null;
     }
 
     /**

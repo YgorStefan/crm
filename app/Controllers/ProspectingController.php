@@ -26,7 +26,7 @@ class ProspectingController extends Controller
 
         $this->render('prospecting/index', [
             'title'         => 'Prospecção — ' . APP_NAME,
-            'has_gmaps_key' => !empty($row['google_maps_api_key']),
+            'has_gmaps_key' => PlacesApiService::keyStatus($row['google_maps_api_key'] ?? null, (string) env('APP_KEY', '')) === 'ok',
             'csrf_token'    => CsrfMiddleware::getToken(),
         ]);
     }
@@ -61,6 +61,7 @@ class ProspectingController extends Controller
             match (true) {
                 $msg === 'APP_KEY_MISSING'        => $this->json(ApiResponse::error('APP_KEY não configurada. Contate o administrador do servidor.'), 500),
                 $msg === 'API_KEY_NOT_CONFIGURED' => $this->json(ApiResponse::error('Chave de API não configurada. Peça ao admin para configurar em Configurações.'), 403),
+                $msg === 'API_KEY_DECRYPT_FAILED' => $this->json(ApiResponse::error('A chave salva não pode mais ser lida. Peça ao admin para cadastrar de novo em Configurações.'), 403),
                 $msg === 'API_KEY_INVALID'        => $this->json(ApiResponse::error('Chave de API inválida ou sem permissão para Places API.'), 422),
                 $msg === 'RATE_LIMIT'             => $this->json(ApiResponse::error('Limite de requisições atingido. Aguarde e tente novamente.'), 429),
                 $msg === 'BILLING_DISABLED'       => $this->json(ApiResponse::error('A conta de faturamento do Google Cloud está inativa. Verifique o Google Cloud Console.'), 402),

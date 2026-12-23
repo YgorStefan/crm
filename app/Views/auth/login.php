@@ -2,6 +2,7 @@
 // Variáveis injetadas pelo Controller::render() via extract($data)
 $csrf_token = $csrf_token ?? '';
 $timeout    = $timeout ?? false;
+$ended      = $ended ?? false;
 $error      = $error ?? '';
 ?>
 <div class="w-full max-w-xs">
@@ -21,6 +22,10 @@ $error      = $error ?? '';
         <?php if (!empty($timeout)): ?>
         <div class="mb-5 p-3 bg-yellow-50 dark:bg-yellow-900/30 border border-yellow-300 dark:border-yellow-700 text-yellow-800 dark:text-yellow-300 rounded-lg text-sm">
             Sua sessão expirou por inatividade. Por favor, faça login novamente.
+        </div>
+        <?php elseif (!empty($ended)): ?>
+        <div class="mb-5 p-3 bg-yellow-50 dark:bg-yellow-900/30 border border-yellow-300 dark:border-yellow-700 text-yellow-800 dark:text-yellow-300 rounded-lg text-sm">
+            Sua sessão foi encerrada porque o seu acesso ou a sua senha mudou. Por favor, faça login novamente.
         </div>
         <?php endif; ?>
 

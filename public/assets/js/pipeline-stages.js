@@ -126,13 +126,10 @@
         #wireDelete(container) {
             container.querySelectorAll('.form-delete-stage').forEach(form => {
                 form.addEventListener('submit', function (e) {
-                    const row   = this.closest('[data-stage-id]');
-                    const name  = row ? row.dataset.stageName : '';
-                    const count = row ? parseInt(row.dataset.clientCount || '0', 10) : 0;
-                    const msg   = count > 0
-                        ? count + ' cliente(s) nesta etapa perderão a etapa.'
-                        : 'Esta etapa está vazia.';
-                    if (!confirm('Remover a etapa "' + name + '"?\n' + msg)) e.preventDefault();
+                    const row  = this.closest('[data-stage-id]');
+                    const name = row ? row.dataset.stageName : '';
+                    // a contagem da tela pode ter mudado em outra aba, entao quem decide e o servidor.
+                    if (!confirm('Remover a etapa "' + name + '"?\nSó é possível remover etapa sem clientes.')) e.preventDefault();
                 });
             });
         }

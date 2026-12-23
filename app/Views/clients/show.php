@@ -63,18 +63,7 @@ unset($_jsV);
                 </div>
                 <div class="px-5 py-4 space-y-3 text-sm">
                     <?php
-                    // Máscaras: CPF/CNPJ e telefone armazenados sem máscara no banco
-                    $formatPhone = static function (?string $raw): ?string {
-                        $digits = preg_replace('/\D/', '', (string) $raw);
-                        $len = strlen($digits);
-                        if ($len === 11) {
-                            return sprintf('(%s) %s-%s', substr($digits, 0, 2), substr($digits, 2, 5), substr($digits, 7));
-                        }
-                        if ($len === 10) {
-                            return sprintf('(%s) %s-%s', substr($digits, 0, 2), substr($digits, 2, 6), substr($digits, 6));
-                        }
-                        return $raw;
-                    };
+                    // Máscara: CPF/CNPJ armazenado sem máscara no banco
                     $formatDoc = static function (?string $raw): ?string {
                         $digits = preg_replace('/\D/', '', (string) $raw);
                         $len = strlen($digits);
@@ -89,7 +78,7 @@ unset($_jsV);
 
                     $infos = [
                         '📧 E-mail' => $client['email'],
-                        '📱 Telefone' => $formatPhone($client['phone'] ?? null),
+                        '📱 Telefone' => format_phone($client['phone'] ?? null),
                         '🆔 CPF/CNPJ' => $formatDoc($client['cnpj_cpf'] ?? null),
                         '🎂 Nascimento' => !empty($client['birth_date'])
                             ? date('d/m/Y', strtotime($client['birth_date']))
@@ -295,6 +284,7 @@ unset($_jsV);
                 <div id="tasks-list" class="divide-y divide-gray-50 dark:divide-zinc-800">
                     <?php
                     $priorityColors = ['low' => 'text-green-600', 'medium' => 'text-yellow-600', 'high' => 'text-red-600'];
+                    $priorityLabels = ['low' => 'Baixa', 'medium' => 'Média', 'high' => 'Alta'];
                     $statusLabels = ['pending' => 'Pendente', 'in_progress' => 'Em andamento', 'done' => 'Concluída', 'cancelled' => 'Cancelada'];
                     ?>
                     <?php if (empty($tasks)): ?>
@@ -310,7 +300,7 @@ unset($_jsV);
                                     <p class="text-xs text-gray-400 dark:text-zinc-500 mt-0.5">
                                         Vence: <?= date('d/m/Y H:i', strtotime($task['due_date'])) ?>
                                         · <span
-                                            class="<?= $priorityColors[$task['priority']] ?? '' ?>"><?= ucfirst($task['priority']) ?></span>
+                                            class="<?= $priorityColors[$task['priority']] ?? '' ?>"><?= $priorityLabels[$task['priority']] ?? '' ?></span>
                                     </p>
                                 </div>
                                 <span class="text-xs bg-gray-100 dark:bg-zinc-800 text-gray-600 dark:text-zinc-300 px-2 py-1 rounded-full flex-shrink-0">

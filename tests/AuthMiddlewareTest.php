@@ -13,6 +13,13 @@ class TestableAuthMiddleware extends AuthMiddleware
     public ?string $redirectedTo = null;
     public bool $sessionDestroyed = false;
 
+    // estes testes nao usam banco: o usuario da sessao vale como esta. a leitura
+    // de verdade tem os testes dela no SessionRevalidationTest.
+    protected function currentUser(int $id): ?array
+    {
+        return $_SESSION['user'] + ['auth_mark' => ''];
+    }
+
     protected function redirect(string $url): void
     {
         $this->redirectedTo = $url;

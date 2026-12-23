@@ -12,6 +12,10 @@ use App\Models\User;
 
 class AuthController extends Controller
 {
+    // hash de uma senha sorteada e descartada, com o mesmo custo dos hashes de
+    // verdade, para o e-mail sem conta demorar o mesmo que a senha errada.
+    private const UNKNOWN_USER_HASH = '$2y$12$DquaMZ90ZPmUGW/nVzcmR.vww6CWAN9VGODK3Ntb5I81cKinoOrqq';
+
     public function __construct(
         private User $users = new User(),
     ) {}
@@ -38,6 +42,7 @@ class AuthController extends Controller
             'title' => 'Login — ' . APP_NAME,
             'csrf_token' => CsrfMiddleware::getToken(),
             'timeout' => isset($_GET['timeout']),
+            'ended' => isset($_GET['ended']),
             'error' => $flashError,
         ], 'blank');
     }
@@ -68,14 +73,10 @@ class AuthController extends Controller
 
         $user = $this->users->findByEmail($email);
 
-        // Verifica a senha SOMENTE se o usuário existir.
-        // sempre chamamos password_verify() para evitar
+        // Sempre chamamos password_verify(), mesmo sem usuário, para evitar
         // que um atacante meça diferenças de tempo de resposta e
         // descubra se um e-mail está ou não cadastrado.
-        $passwordValid = false;
-        if ($user) {
-            $passwordValid = password_verify($password, $user['password_hash']);
-        }
+        $passwordValid = password_verify($password, $user['password_hash'] ?? self::UNKNOWN_USER_HASH);
 
         if (!$user || !$passwordValid) {
             $this->render('auth/login', [
@@ -93,15 +94,7 @@ class AuthController extends Controller
         session_regenerate_id(true);
 
         // Popula a sessão com os dados necessários em toda a aplicação
-        $_SESSION['user'] = [
-            'id' => $user['id'],
-            'name' => $user['name'],
-            'email' => $user['email'],
-            'role' => $user['role'],
-            // AuthMiddleware usa esta flag para forçar a troca de senha antes de
-            // liberar qualquer outra rota — precisa vir da sessão, não só do banco.
-            'password_must_change' => !empty($user['password_must_change']),
-        ];
+        $_SESSION['user'] = User::sessionData($user);
         $_SESSION['tenant_id']     = (int) $user['tenant_id'];
         $_SESSION['last_activity'] = time();
 

@@ -26,6 +26,30 @@ function navLink(string $href, string $svgIcon, string $label, string $currentPa
 }
 
 /**
+ * Primeira letra do nome, maiúscula e já escapada, para o avatar. Por byte, a
+ * letra acentuada saía pela metade e aparecia como um caractere quebrado.
+ */
+function name_initial(string $name): string
+{
+    return htmlspecialchars(mb_strtoupper(mb_substr(trim($name), 0, 1)), ENT_QUOTES, 'UTF-8');
+}
+
+/**
+ * Formata telefone brasileiro de 10 (fixo) ou 11 dígitos (celular). O que não
+ * tem esse tamanho sai como foi digitado.
+ */
+function format_phone(?string $raw): ?string
+{
+    $digits = preg_replace('/\D/', '', (string) $raw);
+
+    return match (strlen($digits)) {
+        11      => sprintf('(%s) %s-%s', substr($digits, 0, 2), substr($digits, 2, 5), substr($digits, 7)),
+        10      => sprintf('(%s) %s-%s', substr($digits, 0, 2), substr($digits, 2, 4), substr($digits, 6)),
+        default => $raw,
+    };
+}
+
+/**
  * Formata um valor numérico como moeda no padrão brasileiro (R$).
  *
  * Aceita float ou string numérica. Retorna string vazia para valores inválidos.

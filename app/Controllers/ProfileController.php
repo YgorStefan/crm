@@ -82,9 +82,18 @@ class ProfileController extends Controller
             'password_must_change' => 0,
         ]);
 
-        $_SESSION['user']['password_must_change'] = false;
+        // a senha nova derruba as outras sessoes desta conta, e esta continua porque
+        // recebe a marca nova, com um id novo para o antigo nao servir a mais ninguem.
+        $_SESSION['user'] = User::sessionData((array) $this->users->findById($userId));
+        $this->renewSessionId();
 
         $this->flash('success', 'Senha alterada com sucesso!');
         $this->redirect('/dashboard');
+    }
+
+    // metodo proprio porque o phpunit ja escreveu na saida, e o php recusa trocar o id depois disso.
+    protected function renewSessionId(): void
+    {
+        session_regenerate_id(true);
     }
 }

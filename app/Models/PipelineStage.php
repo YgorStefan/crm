@@ -92,16 +92,20 @@ class PipelineStage extends Model
     }
 
     /**
-     * Verifica se a etapa possui clientes vinculados.
+     * Conta os clientes da etapa, separando os removidos, que nao aparecem em
+     * tela nenhuma mas tambem impedem o banco de apagar a etapa.
+     *
+     * @return array{active: int, removed: int}
      */
-    public function hasClients(int $stageId): bool
+    public function countClients(int $stageId): array
     {
-        $t = $this->currentTenantId();
         $stmt = $this->db->prepare(
-            "SELECT COUNT(*) FROM clients WHERE pipeline_stage_id = :id AND tenant_id = :t AND is_active = 1"
+            "SELECT COALESCE(SUM(is_active = 1), 0) AS active, COALESCE(SUM(is_active = 0), 0) AS removed
+             FROM clients WHERE pipeline_stage_id = :id AND tenant_id = :t"
         );
-        $stmt->execute([':id' => $stageId, ':t' => $t]);
-        return (int) $stmt->fetchColumn() > 0;
+        $stmt->execute([':id' => $stageId, ':t' => $this->currentTenantId()]);
+        $row = $stmt->fetch();
+        return ['active' => (int) $row['active'], 'removed' => (int) $row['removed']];
     }
 
     /**
@@ -118,7 +122,8 @@ class PipelineStage extends Model
             ':id'   => $id,
             ':t'    => $this->currentTenantId(),
         ]);
-        return (bool) ($stmt->rowCount() > 0);
+        // zero linhas alteradas tambem e o caso de quem salvou sem mudar nada.
+        return $stmt->rowCount() > 0 || $this->findById($id) !== false;
     }
 
     /**
@@ -144,18 +149,21 @@ class PipelineStage extends Model
         }
 
         $currentPos = (int) $current['position'];
-        $neighborPos = $direction === 'up' ? $currentPos - 1 : $currentPos + 1;
 
-        // Busca a etapa vizinha (escopo ao tenant)
+        // a vizinha e a posicao mais proxima, e nao a de numero ao lado, porque
+        // apagar uma etapa deixa um buraco na numeracao.
         $stmt = $this->db->prepare(
-            "SELECT id, position FROM pipeline_stages WHERE position = :neighbor_pos AND tenant_id = :t LIMIT 1"
+            $direction === 'up'
+                ? "SELECT id, position FROM pipeline_stages WHERE position < :pos AND tenant_id = :t ORDER BY position DESC LIMIT 1"
+                : "SELECT id, position FROM pipeline_stages WHERE position > :pos AND tenant_id = :t ORDER BY position ASC LIMIT 1"
         );
-        $stmt->execute([':neighbor_pos' => $neighborPos, ':t' => $t]);
+        $stmt->execute([':pos' => $currentPos, ':t' => $t]);
         $neighbor = $stmt->fetch();
 
         if (!$neighbor) {
             return false;
         }
+        $neighborPos = (int) $neighbor['position'];
 
         // Troca as posições dentro de uma transação (escopo ao tenant)
         try {
