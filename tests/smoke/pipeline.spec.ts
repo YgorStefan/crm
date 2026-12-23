@@ -33,4 +33,24 @@ test.describe('Pipeline (Kanban)', () => {
         const zoneAfter = page.locator(`.kanban-drop-zone[data-stage-id="${target.targetStageId}"]`);
         await expect(zoneAfter.getByText('Cliente E2E Kanban')).toBeVisible();
     });
+
+    test('devolve o cartão à coluna de origem quando o servidor recusa a mudança', async ({ page }) => {
+        const target = await getKanbanDragTarget(page);
+        const source = page.locator(`.kanban-drop-zone[data-stage-id="${target.sourceStageId}"]`);
+        const destination = page.locator(`.kanban-drop-zone[data-stage-id="${target.targetStageId}"]`);
+        const cardsBefore = await source.locator('.kanban-card').count();
+        await page.route('**/pipeline/move', (route) => route.fulfill({ status: 500, json: { success: false } }));
+
+        await page.mouse.move(target.from.x, target.from.y);
+        await page.mouse.down();
+        await page.mouse.move(target.from.x + 20, target.from.y + 10, { steps: 5 });
+        await page.mouse.move(target.to.x, target.to.y, { steps: 10 });
+        await page.mouse.up();
+
+        await expect(page.locator('#kanbanToast')).toContainText('Erro ao mover');
+        await expect(source.getByText('Cliente E2E Kanban')).toBeVisible();
+        await expect(destination.getByText('Cliente E2E Kanban')).toHaveCount(0);
+        await expect(source.locator('.kanban-card')).toHaveCount(cardsBefore);
+        await expect(source.locator('.kanban-empty')).toHaveCount(0);
+    });
 });

@@ -133,6 +133,21 @@ final class PipelineStageTest extends TestCase
         $this->assertSame([1, 3, 4], $this->ordem());
     }
 
+    public function testMoverClienteParaAEtapaEmQueEleJaEstaRespondeSucesso(): void
+    {
+        $this->pdo->exec("INSERT INTO clients (id, name, tenant_id, is_active, pipeline_stage_id) VALUES (10, 'Ativo', 1, 1, 3)");
+
+        $this->assertTrue((new App\Models\Client())->updateStage(10, 3));
+    }
+
+    public function testMoverClienteDeOutraOrganizacaoRespondeFalha(): void
+    {
+        $this->pdo->exec("INSERT INTO clients (id, name, tenant_id, is_active, pipeline_stage_id) VALUES (20, 'Alheio', 2, 1, 9)");
+
+        $this->assertFalse((new App\Models\Client())->updateStage(20, 3));
+        $this->assertSame(9, (int) $this->pdo->query('SELECT pipeline_stage_id FROM clients WHERE id = 20')->fetchColumn());
+    }
+
     public function testEtapaVaziaSaiDoFunil(): void
     {
         $this->controller()->destroyStage(['id' => 3]);

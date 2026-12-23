@@ -253,7 +253,9 @@ class Client extends Model
             "UPDATE clients SET pipeline_stage_id = :stage WHERE id = :id AND tenant_id = :tenant_id"
         );
         $stmt->execute([':stage' => $stageId, ':id' => $clientId, ':tenant_id' => $this->currentTenantId()]);
-        return $stmt->rowCount() > 0;
+        // zero linhas alteradas tambem e o cliente que ja estava na etapa, movido
+        // antes em outra aba.
+        return $stmt->rowCount() > 0 || $this->findById($clientId) !== false;
     }
 
     /**

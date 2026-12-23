@@ -200,17 +200,33 @@
 
         if (newStageId === oldStageId) return;
 
+        const originZone = card.closest('.kanban-drop-zone');
+        const originNext = card.nextElementSibling;
+
         // 1. Move o cartão no DOM (feedback imediato ao usuário)
-        const emptyPlaceholder = lastZone.querySelector('.kanban-empty');
-        if (emptyPlaceholder) emptyPlaceholder.remove(); // remove o "Arraste aqui"
-        lastZone.appendChild(card);
-        card.dataset.currentStage = newStageId;
+        placeCard(card, lastZone, null, newStageId);
 
         // 2. Persiste a mudança via AJAX (chamada ANTES da atualização visual
         // para garantir que erros de DOM não impeçam a persistência)
-        moveClient(clientId, newStageId);
+        moveClient(clientId, newStageId).then((moved) => {
+            // sem a volta, o cartao recusado ficaria na coluna nova ate alguem
+            // recarregar a pagina, como se a mudanca tivesse sido salva.
+            if (moved) return;
+            placeCard(card, originZone, originNext, oldStageId);
+            refreshCounters();
+        });
 
         // 3. Atualiza contadores e totais (não-crítico — se falhar, persistência já ocorreu)
+        refreshCounters();
+    }
+
+    function placeCard(card, zone, before, stageId) {
+        zone.querySelector('.kanban-empty')?.remove(); // remove o "Arraste aqui"
+        zone.insertBefore(card, before?.parentElement === zone ? before : null);
+        card.dataset.currentStage = stageId;
+    }
+
+    function refreshCounters() {
         try {
             updateColumnCounters();
         } catch (counterErr) {
@@ -224,6 +240,7 @@
      *
      * @param {number} clientId  ID do cliente
      * @param {number} stageId   ID da nova etapa
+     * @returns {Promise<boolean>} true quando o servidor gravou
      */
     async function moveClient(clientId, stageId) {
         isMoving = true;
@@ -236,15 +253,16 @@
             if (data && data.success) {
                 showToast('✅ Cliente movido com sucesso!', 'success');
                 refreshCharts();
-            } else {
-                showToast('❌ Erro ao mover. Tente novamente.', 'error');
+                return true;
             }
+            showToast('❌ Erro ao mover. Tente novamente.', 'error');
         } catch (err) {
             console.error('[Kanban] Erro na requisição:', err);
             showToast('❌ Falha de rede. Tente novamente.', 'error');
         } finally {
             isMoving = false;
         }
+        return false;
     }
 
     /**
