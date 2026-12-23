@@ -5,8 +5,14 @@ $stages     = $stages ?? [];
 $users      = $users ?? [];
 $csrf_token = $csrf_token ?? '';
 
-$savedName = $client['name'] ?? '';
-$client    = array_merge($client, $typed ?? []);
+$savedName  = $client['name'] ?? '';
+$savedStage = $client['pipeline_stage_id'] ?? null;
+$client     = array_merge($client, $typed ?? []);
+// etapa recusada nao esta na lista: sem a gravada de volta, o navegador marcaria
+// a primeira do funil, e o proximo salvar moveria o cliente para la.
+if (!in_array((string) $client['pipeline_stage_id'], array_map('strval', array_column($stages, 'id')), true)) {
+    $client['pipeline_stage_id'] = $savedStage;
+}
 $_jsV = static fn(string $f): string => is_file(__DIR__ . '/../../../public/assets/js/' . $f)
     ? (string) filemtime(__DIR__ . '/../../../public/assets/js/' . $f) : '0';
 $pageScripts = '<script nonce="' . CSP_NONCE . '" defer src="' . APP_URL . '/assets/js/client-form.js?v=' . $_jsV('client-form.js') . '"></script>';

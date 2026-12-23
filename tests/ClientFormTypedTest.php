@@ -190,6 +190,19 @@ final class ClientFormTypedTest extends TestCase
         $this->assertSame('Ana', $this->camposDaTela('edit', ['id' => 10])['name']);
     }
 
+    public function testEtapaRecusadaNaEdicaoVoltaParaAEtapaGravada(): void
+    {
+        $this->pdo->exec('UPDATE clients SET pipeline_stage_id = 4 WHERE id = 10');
+        foreach (['999', ''] as $etapa) {
+            $_POST = ['pipeline_stage_id' => $etapa] + self::DIGITADO;
+            $this->controller()->update(['id' => 10]);
+
+            $campos = $this->camposDaTela('edit', ['id' => 10]);
+            $this->assertSame('4', $campos['pipeline_stage_id']);
+            $this->assertSame('Rua Um', $campos['address']);
+        }
+    }
+
     public function testEdicaoSemErroMostraOQueEstaGravado(): void
     {
         $campos = $this->camposDaTela('edit', ['id' => 10]);
