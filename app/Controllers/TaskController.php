@@ -613,10 +613,11 @@ class TaskController extends Controller
         try {
             $this->tasks->update($id, $data);
         } catch (\InvalidArgumentException $e) {
-            if ($e->getCode() !== Task::INVALID_ASSIGNEE) {
-                throw $e;
-            }
-            $this->rejectTaskRequest('Responsável inválido.');
+            $this->rejectTaskRequest(match ($e->getCode()) {
+                Task::INVALID_ASSIGNEE  => 'Responsável inválido.',
+                Task::SERIES_DATE_TAKEN => 'Esta série já tem uma ocorrência nesse dia e horário, mesmo que cancelada. Escolha outro horário.',
+                default                 => throw $e,
+            });
             return;
         }
 

@@ -9,11 +9,14 @@ class Task extends Model
 {
     protected string $table = 'tasks';
 
-    public const INVALID_ASSIGNEE = 1;
-    public const INVALID_CLIENT   = 2;
+    public const INVALID_ASSIGNEE  = 1;
+    public const INVALID_CLIENT    = 2;
+    public const SERIES_DATE_TAKEN = 3;
 
     // a coluna title e varchar(200).
     public const TITLE_MAX_CHARS = 200;
+
+    private const DUPLICATE_KEY = 1062;
 
     // bits de google_changed_fields: o que vai ao google e mudou no crm desde o
     // ultimo envio, para o patch levar so isso e nao desfazer o que mudou la.
@@ -234,6 +237,11 @@ class Task extends Model
             return true;
         } catch (\Throwable $e) {
             $this->db->rollBack();
+            // a unica chave unica da tabela e a da serie, que so aceita uma
+            // ocorrencia por dia e horario.
+            if ($e instanceof \PDOException && (int) ($e->errorInfo[1] ?? 0) === self::DUPLICATE_KEY) {
+                throw new \InvalidArgumentException('due_date já é de outra ocorrência da série.', self::SERIES_DATE_TAKEN, $e);
+            }
             throw $e;
         }
     }

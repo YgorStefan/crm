@@ -401,6 +401,23 @@ class TaskStoreValidationTest extends TestCase
         $this->assertSame('Tarefa existente', $this->unicaTarefa()['title']);
     }
 
+    public function testMoverOcorrenciaParaOHorarioDeOutraDaMesmaSerieRecebe422(): void
+    {
+        $_SERVER['HTTP_X_REQUESTED_WITH'] = 'XMLHttpRequest';
+        $molde = $this->tarefaExistente();
+        $this->pdo->exec("INSERT INTO tasks (assigned_to, created_by, tenant_id, title, due_date, priority, status, recurrence_parent_id)
+            VALUES (1, 1, 1, 'Da serie', '2026-06-22 10:00:00', 'medium', 'pending', {$molde}),
+                   (1, 1, 1, 'Da serie', '2026-06-29 10:00:00', 'medium', 'pending', {$molde})");
+        $id = (int) $this->pdo->query("SELECT id FROM tasks WHERE due_date = '2026-06-22 10:00:00'")->fetchColumn();
+        $_POST = ['due_date' => '2026-06-29T10:00'];
+
+        $this->assertRespondeu422(
+            $this->updateResponse($id),
+            'Esta série já tem uma ocorrência nesse dia e horário, mesmo que cancelada. Escolha outro horário.',
+        );
+        $this->assertSame('2026-06-22 10:00:00', $this->pdo->query("SELECT due_date FROM tasks WHERE id = {$id}")->fetchColumn());
+    }
+
     private function codigoDaRecusaDoModel(callable $acao): int
     {
         try {
