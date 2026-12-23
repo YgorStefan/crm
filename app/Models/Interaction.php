@@ -96,7 +96,8 @@ class Interaction extends Model
             ':id'          => $id,
             ':tenant_id'   => $this->currentTenantId(),
         ]);
-        return $stmt->rowCount() > 0;
+        // zero linhas alteradas tambem e o caso de quem salvou sem mudar nada.
+        return $stmt->rowCount() > 0 || $this->findById($id) !== false;
     }
 
     /**
