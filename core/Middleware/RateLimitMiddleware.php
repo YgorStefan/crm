@@ -81,7 +81,18 @@ class RateLimitMiddleware
 
     private function clientIp(): string
     {
-        // Verificar X-Forwarded-For apenas se confiável (detrás de proxy conhecido)
-        return $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+        $remote = (string) ($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0');
+        $isPublic = filter_var($remote, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
+        if ($isPublic) {
+            return $remote;
+        }
+
+        // em producao quem conecta aqui e o caddy, pela rede do docker: sem ler o
+        // cabecalho, todo mundo dividia o mesmo limite e cinco erros de qualquer
+        // pessoa trancavam o login de todas. vale o ultimo ip da lista, que e o que
+        // o proxy viu; os anteriores vem do cliente e podem ser forjados.
+        $forwarded = explode(',', (string) ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? ''));
+        $client    = trim((string) end($forwarded));
+        return filter_var($client, FILTER_VALIDATE_IP) !== false ? $client : $remote;
     }
 }

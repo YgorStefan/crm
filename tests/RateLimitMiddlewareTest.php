@@ -91,6 +91,53 @@ final class RateLimitMiddlewareTest extends TestCase
         );
     }
 
+    /** ip gravado na tentativa deste pedido */
+    private function ipRegistrado(string $remoteAddr, ?string $encaminhado): string
+    {
+        $_SERVER['REMOTE_ADDR'] = $remoteAddr;
+        if ($encaminhado !== null) {
+            $_SERVER['HTTP_X_FORWARDED_FOR'] = $encaminhado;
+        }
+        try {
+            (new RateLimitSemSaida())->handle();
+        } finally {
+            unset($_SERVER['HTTP_X_FORWARDED_FOR']);
+        }
+        return (string) $this->pdo->query('SELECT ip FROM login_attempts ORDER BY id DESC LIMIT 1')->fetchColumn();
+    }
+
+    /** @return array<string, array{string, ?string, string}> */
+    public static function origens(): array
+    {
+        return [
+            'atras do proxy'                    => ['172.18.0.5', '198.51.100.7', '198.51.100.7'],
+            'atras do proxy, ipv6'              => ['172.18.0.5', '2001:db8::7', '2001:db8::7'],
+            'lista: vale o que o proxy somou'   => ['172.18.0.5', '1.2.3.4, 198.51.100.7', '198.51.100.7'],
+            'cabecalho que nao e ip'            => ['172.18.0.5', "x' OR 1=1", '172.18.0.5'],
+            'proxy sem o cabecalho'             => ['172.18.0.5', null, '172.18.0.5'],
+            'direto da internet nao e proxy'    => ['8.8.8.8', '198.51.100.7', '8.8.8.8'],
+        ];
+    }
+
+    #[PHPUnit\Framework\Attributes\DataProvider('origens')]
+    public function testIpDaTentativaEODaPessoaENaoODoProxy(string $remoteAddr, ?string $encaminhado, string $esperado): void
+    {
+        $this->assertSame($esperado, $this->ipRegistrado($remoteAddr, $encaminhado));
+    }
+
+    public function testCincoTentativasDeUmaPessoaNaoTrancamOLoginDasOutras(): void
+    {
+        $this->registrarTentativas(5, '198.51.100.7');
+        $_SERVER['REMOTE_ADDR'] = '172.18.0.5';
+        $_SERVER['HTTP_X_FORWARDED_FOR'] = '198.51.100.8';
+
+        $middleware = new RateLimitSemSaida();
+        $middleware->handle();
+        unset($_SERVER['HTTP_X_FORWARDED_FOR']);
+
+        $this->assertFalse($middleware->terminou);
+    }
+
     public function testDeixaPassarAbaixoDoLimiteERegistraATentativa(): void
     {
         $this->registrarTentativas(4, self::IP);
