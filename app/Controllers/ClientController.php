@@ -104,6 +104,7 @@ class ClientController extends Controller
         $this->requireRole(['admin', 'seller']);
         $this->render('clients/create', [
             'title' => 'Novo Cliente — ' . APP_NAME,
+            'typed' => $this->takeTyped('/clients/create'),
             'stages' => $this->stages->findAllOrdered(),
             'users' => $this->users->findAllActive(),
             'csrf_token' => CsrfMiddleware::getToken(),
@@ -125,8 +126,7 @@ class ClientController extends Controller
         $stageId = (int) $this->inputPost('pipeline_stage_id');
 
         if (empty($name) || empty($stageId)) {
-            $this->flash('error', 'Nome e Etapa do Funil são obrigatórios.');
-            $this->redirect('/clients/create');
+            $this->backToForm('/clients/create', 'Nome e Etapa do Funil são obrigatórios.');
             return;
         }
 
@@ -134,8 +134,7 @@ class ClientController extends Controller
         // (PipelineStage::findById() já é escopado por tenant_id).
         $stage = $this->stages->findById($stageId);
         if (!$stage) {
-            $this->flash('error', 'Etapa do funil inválida.');
-            $this->redirect('/clients/create');
+            $this->backToForm('/clients/create', 'Etapa do funil inválida.');
             return;
         }
 
@@ -143,16 +142,14 @@ class ClientController extends Controller
 
         $error = self::invalidFieldMessage($data) ?? $this->emailInUseMessage($data['email']);
         if ($error !== null) {
-            $this->flash('error', $error);
-            $this->redirect('/clients/create');
+            $this->backToForm('/clients/create', $error);
             return;
         }
 
         if (!empty($data['phone'])) {
             $existing = $this->clients->findByPhone($data['phone']);
             if ($existing) {
-                $this->flash('error', 'Já existe um cliente cadastrado com este telefone: ' . $existing['name'] . '.');
-                $this->redirect('/clients/create');
+                $this->backToForm('/clients/create', 'Já existe um cliente cadastrado com este telefone: ' . $existing['name'] . '.');
                 return;
             }
         }
@@ -208,6 +205,24 @@ class ClientController extends Controller
             'referido_por' => $this->input('referido_por'),
             'closed_at' => $isVendaFechada ? ($this->inputPost('closed_at') ?: null) : null,
         ];
+    }
+
+    /** volta ao formulario com o aviso e com o que foi digitado, que a tela mostra uma vez so */
+    private function backToForm(string $path, string $message): void
+    {
+        $this->flash('error', $message);
+        // campo mandado como lista nao vem do formulario, e a tela so sabe mostrar texto.
+        $values = array_filter(array_intersect_key($_POST, array_flip(Client::COLUMNS)), 'is_string');
+        $_SESSION['client_form'] = ['path' => $path, 'values' => $values];
+        $this->redirect($path);
+    }
+
+    /** @return array<string, string> o que foi digitado neste formulario antes da recusa, ou vazio */
+    private function takeTyped(string $path): array
+    {
+        $kept = $_SESSION['client_form'] ?? null;
+        unset($_SESSION['client_form']);
+        return ($kept['path'] ?? null) === $path ? $kept['values'] : [];
     }
 
     /** @param array<string, mixed> $data saida do clientDataFromRequest */
@@ -291,6 +306,7 @@ class ClientController extends Controller
         $this->render('clients/edit', [
             'title' => 'Editar Cliente — ' . APP_NAME,
             'client' => $client,
+            'typed' => $this->takeTyped('/clients/' . $id . '/edit'),
             'stages' => $this->stages->findAllOrdered(),
             'users' => $this->users->findAllActive(),
             'csrf_token' => CsrfMiddleware::getToken(),
@@ -311,8 +327,7 @@ class ClientController extends Controller
         $name = $this->input('name');
 
         if (empty($name)) {
-            $this->flash('error', 'O nome do cliente é obrigatório.');
-            $this->redirect('/clients/' . $id . '/edit');
+            $this->backToForm('/clients/' . $id . '/edit', 'O nome do cliente é obrigatório.');
             return;
         }
 
@@ -325,8 +340,7 @@ class ClientController extends Controller
         $stageId = (int) $this->inputPost('pipeline_stage_id');
         $stage = $this->stages->findById($stageId);
         if (!$stage) {
-            $this->flash('error', 'Etapa do funil inválida.');
-            $this->redirect('/clients/' . $id . '/edit');
+            $this->backToForm('/clients/' . $id . '/edit', 'Etapa do funil inválida.');
             return;
         }
 
@@ -334,8 +348,7 @@ class ClientController extends Controller
 
         $error = self::invalidFieldMessage($data) ?? $this->emailInUseMessage($data['email'], $id);
         if ($error !== null) {
-            $this->flash('error', $error);
-            $this->redirect('/clients/' . $id . '/edit');
+            $this->backToForm('/clients/' . $id . '/edit', $error);
             return;
         }
 

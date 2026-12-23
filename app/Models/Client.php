@@ -10,7 +10,7 @@ class Client extends Model
 
     // Colunas graváveis via create()/update(). Campo novo de cliente entra
     // aqui (e em bindClientParams se precisar de normalização própria).
-    private const COLUMNS = [
+    public const COLUMNS = [
         'name', 'email', 'phone', 'company', 'cnpj_cpf',
         'address', 'address_number', 'address_complement',
         'neighborhood', 'city', 'state', 'zip_code',
