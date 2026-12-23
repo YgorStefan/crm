@@ -5,6 +5,9 @@
         #alerts = [];
         #toasted = new Set();
         #DISMISS_KEY = 'crm.notif_dismissed';
+        #TOASTED_KEY = 'crm.notif_toasted';
+        // o /api/tasks/upcoming manda no maximo 20 atrasadas, entao 20 quer dizer 20 ou mais.
+        #OVERDUE_LIMIT = 20;
 
         constructor() {
             this.#bindUI();
@@ -63,6 +66,47 @@
             if (next.size !== set.size) this.#saveDismissed(next);
         }
 
+        #today() {
+            const now = new Date();
+            return now.getFullYear() + '-' + (now.getMonth() + 1) + '-' + now.getDate();
+        }
+
+        // atrasada e aniversario avisam uma vez por dia no navegador, porque a cada
+        // pagina os avisos cobriam os botoes da tela. o urgente avisa em toda pagina.
+        #takeNew(alerts) {
+            const today = this.#today();
+            let saved = null;
+            try { saved = JSON.parse(localStorage.getItem(this.#TOASTED_KEY)); } catch (e) { /* sem o registro, avisa */ }
+            const daily = new Set(saved?.day === today ? saved.keys : []);
+
+            const fresh = alerts.filter(a => {
+                const oncePerDay = a.key.startsWith('task_overdue_') || a.key.startsWith('birthday_');
+                const pageKey = oncePerDay ? today + a.key : a.key;
+                if (this.#toasted.has(pageKey) || (oncePerDay && daily.has(a.key))) return false;
+                this.#toasted.add(pageKey);
+                if (oncePerDay) daily.add(a.key);
+                return true;
+            });
+            if (fresh.length > 0) {
+                try { localStorage.setItem(this.#TOASTED_KEY, JSON.stringify({ day: today, keys: [...daily] })); } catch (e) {}
+            }
+            return fresh;
+        }
+
+        #toastNew(alerts) {
+            const isOverdue = a => a.key.startsWith('task_overdue_');
+            const fresh = this.#takeNew(alerts);
+            const newOverdue = fresh.filter(isOverdue);
+            const toShow = newOverdue.length > 1 ? fresh.filter(a => !isOverdue(a)) : fresh;
+
+            toShow.forEach(a => window.CRM?.toast?.show(a.message, a.type));
+            if (newOverdue.length > 1) {
+                const total = alerts.filter(isOverdue).length;
+                const count = total >= this.#OVERDUE_LIMIT ? total + ' ou mais' : String(total);
+                window.CRM?.toast?.show(count + ' tarefas atrasadas, veja no sino', 'task');
+            }
+        }
+
         #updateBadge() {
             const badge = document.getElementById('notifBadge');
             if (!badge) return;
@@ -119,15 +163,8 @@
                 const data = await resp.json();
                 const dismissed = this.#getDismissed();
                 this.#cleanupDismissed(data.map(i => i.key));
-                this.#alerts = [];
-                data.forEach(item => {
-                    if (dismissed.has(item.key)) return;
-                    this.#alerts.push(item);
-                    if (!this.#toasted.has(item.key)) {
-                        this.#toasted.add(item.key);
-                        window.CRM?.toast?.show(item.message, item.type);
-                    }
-                });
+                this.#alerts = data.filter(item => !dismissed.has(item.key));
+                this.#toastNew(this.#alerts);
                 this.#render();
             } catch (e) { /* silencia erros de rede */ }
         }

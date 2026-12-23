@@ -339,7 +339,7 @@ class TaskController extends Controller
             $alerts[] = [
                 'key'     => 'birthday_' . $c['id'],
                 'type'    => 'birthday',
-                'message' => 'Aniversario de ' . $c['name'] . ' hoje!',
+                'message' => 'Aniversário de ' . $c['name'] . ' hoje!',
             ];
         }
 
