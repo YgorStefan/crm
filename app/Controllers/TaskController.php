@@ -239,16 +239,21 @@ class TaskController extends Controller
             return;
         }
 
-        // Seller só pode ver detalhes das próprias tarefas (mesma regra usada
-        // para editar) — sem isso, GET /api/tasks/{id} vazava tarefas de colegas.
-        $role = $_SESSION['user']['role'] ?? '';
-        $userId = (int) ($_SESSION['user']['id'] ?? 0);
-        if ($role === 'seller' && (int) $task['assigned_to'] !== $userId && (int) $task['created_by'] !== $userId) {
+        // Só admin vê detalhes de qualquer tarefa; vendedor e leitor, só das
+        // próprias — sem isso, GET /api/tasks/{id} vazava tarefas de colegas.
+        if (($_SESSION['user']['role'] ?? '') !== 'admin' && !self::isOwnTask($task)) {
             $this->json(ApiResponse::error('Acesso negado.'), 403);
             return;
         }
 
         $this->json($task);
+    }
+
+    /** @param array<string, mixed> $task */
+    private static function isOwnTask(array $task): bool
+    {
+        $userId = (int) ($_SESSION['user']['id'] ?? 0);
+        return (int) $task['assigned_to'] === $userId || (int) $task['created_by'] === $userId;
     }
 
     /**
@@ -262,18 +267,11 @@ class TaskController extends Controller
      */
     private function authorizeTaskMutation(array $task, bool $json = false): bool
     {
-        $role   = $_SESSION['user']['role'] ?? '';
-        $userId = (int) ($_SESSION['user']['id'] ?? 0);
-
-        $denyMessage = null;
-        if ($role === 'viewer') {
-            $denyMessage = 'Acesso negado: leitores não podem editar tarefas.';
-        } elseif ($role === 'seller'
-            && (int) $task['assigned_to'] !== $userId
-            && (int) $task['created_by'] !== $userId
-        ) {
-            $denyMessage = 'Acesso negado: você só pode editar suas próprias tarefas.';
-        }
+        $denyMessage = match ($_SESSION['user']['role'] ?? '') {
+            'admin'  => null,
+            'seller' => self::isOwnTask($task) ? null : 'Acesso negado: você só pode editar suas próprias tarefas.',
+            default  => 'Acesso negado: leitores não podem editar tarefas.',
+        };
 
         if ($denyMessage === null) {
             return true;
