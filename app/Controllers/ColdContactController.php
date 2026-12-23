@@ -109,6 +109,11 @@ class ColdContactController extends Controller
 
         // Valida upload do arquivo
         $uploadError = $_FILES['csv_file']['error'] ?? UPLOAD_ERR_NO_FILE;
+        if ($uploadError === UPLOAD_ERR_INI_SIZE) {
+            $this->flash('error', 'Arquivo muito grande. Limite de 5 MB.');
+            $this->redirect('/cold-contacts');
+            return;
+        }
         if ($uploadError !== UPLOAD_ERR_OK) {
             $this->flash('error', 'Nenhum arquivo CSV foi enviado ou ocorreu erro no upload.');
             $this->redirect('/cold-contacts');
