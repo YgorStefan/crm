@@ -26,6 +26,21 @@ function navLink(string $href, string $svgIcon, string $label, string $currentPa
 }
 
 /**
+ * Formata telefone brasileiro de 10 (fixo) ou 11 dígitos (celular). O que não
+ * tem esse tamanho sai como foi digitado.
+ */
+function format_phone(?string $raw): ?string
+{
+    $digits = preg_replace('/\D/', '', (string) $raw);
+
+    return match (strlen($digits)) {
+        11      => sprintf('(%s) %s-%s', substr($digits, 0, 2), substr($digits, 2, 5), substr($digits, 7)),
+        10      => sprintf('(%s) %s-%s', substr($digits, 0, 2), substr($digits, 2, 4), substr($digits, 6)),
+        default => $raw,
+    };
+}
+
+/**
  * Formata um valor numérico como moeda no padrão brasileiro (R$).
  *
  * Aceita float ou string numérica. Retorna string vazia para valores inválidos.
