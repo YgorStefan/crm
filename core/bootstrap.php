@@ -25,7 +25,7 @@ ini_set('session.cookie_samesite', 'Lax');
 ini_set('session.use_strict_mode', '1');
 ini_set('session.use_only_cookies', '1');
 ini_set('session.use_trans_sid', '0');
-if (defined('APP_ENV') && APP_ENV === 'production') {
+if (APP_ENV !== 'development') {
     ini_set('session.cookie_secure', '1');
 }
 ini_set('session.gc_maxlifetime', (string) SESSION_LIFETIME);

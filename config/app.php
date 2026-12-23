@@ -49,7 +49,9 @@ if (file_exists($envFile)) {
 // --- URL base da aplicação ---
 define('APP_URL', env('APP_URL', 'http://localhost/crm/public'));
 define('APP_NAME', env('APP_NAME', 'CRM Empresarial'));
-define('APP_ENV', env('APP_ENV', 'development')); // 'production' em deploy
+// sem a variavel vale producao: o contrario deixaria um servidor mal configurado
+// mostrando erro na tela e com o cookie de sessao sem o secure.
+define('APP_ENV', env('APP_ENV', 'production'));
 
 // --- Sessão ---
 define('SESSION_NAME', env('SESSION_NAME', 'crm_session'));

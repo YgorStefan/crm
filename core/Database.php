@@ -87,7 +87,7 @@ class Database
             } catch (PDOException $e) {
                 // Em produção não tem mensagens de erro do banco para o usuário.
                 // Logamos internamente e mostramos uma mensagem genérica.
-                $env = defined('APP_ENV') ? APP_ENV : 'development';
+                $env = defined('APP_ENV') ? APP_ENV : 'production';
                 if ($env === 'development') {
                     // Em desenvolvimento, mostramos o erro completo para facilitar debug
                     die('Erro de conexão com o banco de dados: ' . $e->getMessage());
