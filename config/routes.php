@@ -34,10 +34,12 @@ $router->get('/', 'DashboardController', 'index');
 $router->get('/clients', 'ClientController', 'index');
 $router->get('/clients/create', 'ClientController', 'create');
 $router->post('/clients/store', 'ClientController', 'store', ['CsrfMiddleware']);
+$router->get('/clients/removed', 'ClientController', 'removed');
 $router->get('/clients/{id}', 'ClientController', 'show');
 $router->get('/clients/{id}/edit', 'ClientController', 'edit');
 $router->post('/clients/{id}/update', 'ClientController', 'update', ['CsrfMiddleware']);
 $router->post('/clients/{id}/delete', 'ClientController', 'destroy', ['CsrfMiddleware']);
+$router->post('/clients/{id}/restore', 'ClientController', 'restore', ['CsrfMiddleware']);
 $router->post('/clients/{id}/update-notes', 'ClientController', 'updateNotes', ['CsrfMiddleware']);
 
 // ---- Cotas de Consórcio (AJAX) ----

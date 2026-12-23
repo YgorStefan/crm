@@ -168,4 +168,19 @@ final class ColdContactImportTest extends TestCase
         $this->assertSame('error', $_SESSION['flash']['type']);
         $this->assertStringContainsString('Data', $_SESSION['flash']['message']);
     }
+
+    public function testArquivoAcimaDoLimiteDoServidorDizQueEGrandeDemais(): void
+    {
+        $_POST  = ['tipo_lista' => 'Lista Teste'];
+        $_FILES = ['csv_file' => ['error' => UPLOAD_ERR_INI_SIZE, 'name' => 'lista.csv', 'size' => 0, 'tmp_name' => '']];
+        $controller = new class extends ColdContactController {
+            protected function redirect(string $path): void
+            {
+            }
+        };
+
+        $controller->import();
+
+        $this->assertStringContainsString('Limite de 5 MB', $_SESSION['flash']['message']);
+    }
 }

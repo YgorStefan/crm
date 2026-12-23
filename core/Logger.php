@@ -13,6 +13,9 @@ namespace Core;
  */
 class Logger
 {
+    /** o log pode ter e-mail e ip de quem tentou entrar, entao nao fica guardado para sempre. */
+    private const RETENTION_DAYS = 90;
+
     /** Diretório raiz onde os arquivos de log são gravados. */
     private string $logDir;
 
@@ -97,6 +100,10 @@ class Logger
         }
 
         $file = $this->logDir . '/logger-' . $date . '.log';
+        // so na primeira linha do dia, para nao listar a pasta a cada registro.
+        if (!is_file($file)) {
+            $this->dropOldFiles();
+        }
 
         // file_put_contents com FILE_APPEND é atômico o suficiente para shared hosting
         file_put_contents($file, $line . PHP_EOL, FILE_APPEND | LOCK_EX);
@@ -105,6 +112,17 @@ class Logger
     // ------------------------------------------------------------------
     // Utilitários internos
     // ------------------------------------------------------------------
+
+    private function dropOldFiles(): void
+    {
+        $oldest = 'logger-' . date('Y-m-d', strtotime('-' . self::RETENTION_DAYS . ' days')) . '.log';
+        foreach (scandir($this->logDir) ?: [] as $name) {
+            // a data no nome ordena como texto, entao comparar o nome compara o dia.
+            if (preg_match('/^logger-\d{4}-\d{2}-\d{2}\.log$/', $name) === 1 && $name < $oldest && is_file($this->logDir . '/' . $name)) {
+                unlink($this->logDir . '/' . $name);
+            }
+        }
+    }
 
     /**
      * Cria o diretório de logs se ainda não existir.

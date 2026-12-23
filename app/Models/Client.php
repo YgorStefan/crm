@@ -10,7 +10,7 @@ class Client extends Model
 
     // Colunas graváveis via create()/update(). Campo novo de cliente entra
     // aqui (e em bindClientParams se precisar de normalização própria).
-    private const COLUMNS = [
+    public const COLUMNS = [
         'name', 'email', 'phone', 'company', 'cnpj_cpf',
         'address', 'address_number', 'address_complement',
         'neighborhood', 'city', 'state', 'zip_code',
@@ -62,7 +62,23 @@ class Client extends Model
             $params[':assigned_to'] = (int) $filters['assigned_to'];
         }
         if (!empty($filters['search'])) {
-            $sql .= " AND (c.name LIKE :search1 OR c.company LIKE :search2 OR c.email LIKE :search3)";
+            $byNumber = '';
+            $digits   = self::searchDigits((string) $filters['search']);
+            if ($digits !== null) {
+                $byNumber = " OR REGEXP_REPLACE(c.phone, '[^0-9]', '') LIKE :search_phone"
+                          . " OR REGEXP_REPLACE(c.phone, '[^0-9]', '') = :search_mobile"
+                          . " OR REGEXP_REPLACE(c.cnpj_cpf, '[^0-9]', '') LIKE :search_doc";
+                // o cadastro guarda so ddd e numero, sem o 55 do pais nem o zero do ddd. o nono
+                // digito falta em parte dos cadastros e em muito celular que o whatsapp mostra,
+                // entao vale tambem o numero inteiro na outra forma.
+                $phone = (string) preg_replace('/^(?:55)?0?(?=\d{10,11}$)/', '', $digits);
+                $params[':search_phone']  = '%' . $phone . '%';
+                $params[':search_mobile'] = strlen($phone) === 11
+                    ? preg_replace('/^(\d{2})9(\d{8})$/', '$1$2', $phone)
+                    : preg_replace('/^(\d{2})([6-9]\d{7})$/', '${1}9$2', $phone);
+                $params[':search_doc']    = '%' . $digits . '%';
+            }
+            $sql .= " AND (c.name LIKE :search1 OR c.company LIKE :search2 OR c.email LIKE :search3{$byNumber})";
             $params[':search1'] = '%' . $filters['search'] . '%';
             $params[':search2'] = '%' . $filters['search'] . '%';
             $params[':search3'] = '%' . $filters['search'] . '%';
@@ -73,6 +89,20 @@ class Client extends Model
         }
 
         return ['sql' => $sql, 'params' => $params];
+    }
+
+    /** digitos da busca quando ela e so um numero, com ou sem pontuacao; dois ou menos casariam com quase todo telefone */
+    private static function searchDigits(string $search): ?string
+    {
+        // o numero copiado de outro programa pode trazer espaco e hifen que nao
+        // quebram linha e marcas invisiveis de direcao; com byte invalido o
+        // preg_replace devolve null, e a busca segue so pelo texto.
+        $plain = preg_replace('/[\p{Z}\p{Pd}\p{Cf}]/u', ' ', $search);
+        if (preg_match('#^[\d\s()./+]+$#', (string) $plain) !== 1) {
+            return null;
+        }
+        $digits = (string) preg_replace('/\D/', '', $search);
+        return strlen($digits) >= 3 ? $digits : null;
     }
 
     /**
@@ -241,6 +271,44 @@ class Client extends Model
         );
         $stmt->execute([':id' => $id, ':tenant_id' => $this->currentTenantId()]);
         return $stmt->rowCount() > 0;
+    }
+
+    public function restore(int $id): bool
+    {
+        $stmt = $this->db->prepare(
+            "UPDATE clients SET is_active = 1 WHERE id = :id AND tenant_id = :tenant_id AND is_active = 0"
+        );
+        $stmt->execute([':id' => $id, ':tenant_id' => $this->currentTenantId()]);
+        return $stmt->rowCount() > 0;
+    }
+
+    public function countRemoved(): int
+    {
+        $stmt = $this->db->prepare("SELECT COUNT(*) FROM clients WHERE is_active = 0 AND tenant_id = :tenant_id");
+        $stmt->execute([':tenant_id' => $this->currentTenantId()]);
+        return (int) $stmt->fetchColumn();
+    }
+
+    /**
+     * Clientes removidos, com o ativo que tem o mesmo telefone quando ha um: o
+     * cadastro recusa telefone repetido, e restaurar criaria os dois.
+     */
+    public function findRemoved(): array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT c.id, c.name, c.company, c.email, c.phone, ps.name AS stage_name,
+                    a.id AS same_phone_id, a.name AS same_phone_name
+             FROM clients c
+             LEFT JOIN pipeline_stages ps ON ps.id = c.pipeline_stage_id
+             LEFT JOIN clients a ON a.id = (
+                 SELECT MIN(o.id) FROM clients o
+                 WHERE o.tenant_id = c.tenant_id AND o.is_active = 1 AND o.phone = c.phone
+             )
+             WHERE c.is_active = 0 AND c.tenant_id = :tenant_id
+             ORDER BY c.name, c.id"
+        );
+        $stmt->execute([':tenant_id' => $this->currentTenantId()]);
+        return $stmt->fetchAll();
     }
 
     /**

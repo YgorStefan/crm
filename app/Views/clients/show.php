@@ -114,12 +114,16 @@ unset($_jsV);
                 </div>
             </div>
 
-            <!-- Card: nota (visível apenas se o cliente tiver nota) -->
-            <?php if (!empty($client['notes'])): ?>
+            <!-- Card: nota (sem nota, só para quem pode escrever uma) -->
+            <?php
+            $hasNotes = !empty($client['notes']);
+            $canWrite = in_array($_SESSION['user']['role'] ?? '', ['admin', 'seller'], true);
+            ?>
+            <?php if ($hasNotes || $canWrite): ?>
             <div class="bg-white dark:bg-zinc-900 shadow-sm border border-gray-100 dark:border-zinc-800 rounded-xl p-4 text-sm text-gray-700 dark:text-zinc-200" id="notes-card">
                 <div class="flex items-center justify-between mb-2">
                     <p class="font-semibold">📝 Nota</p>
-                    <div class="flex gap-1">
+                    <div class="flex gap-1" id="notes-actions" <?= $hasNotes ? '' : 'style="display:none"' ?>>
                         <button type="button" id="btn-edit-notes"
                             class="w-9 h-9 inline-flex items-center justify-center rounded-md text-gray-500 hover:text-gray-700 hover:bg-gray-100 dark:hover:bg-zinc-800" title="Editar Nota">
                             ✏️
@@ -132,10 +136,12 @@ unset($_jsV);
                 </div>
                 <!-- Estado: visualização -->
                 <div id="notes-view">
-                    <?php if (!empty($client['notes'])): ?>
-                        <p class="whitespace-pre-wrap" id="notes-text"><?= htmlspecialchars($client['notes'], ENT_QUOTES, 'UTF-8') ?></p>
-                    <?php else: ?>
-                        <p class="text-gray-400 italic" id="notes-text"></p>
+                    <p class="whitespace-pre-wrap" id="notes-text"><?= htmlspecialchars($client['notes'] ?? '', ENT_QUOTES, 'UTF-8') ?></p>
+                    <?php if ($canWrite): ?>
+                    <button type="button" id="btn-add-notes" <?= $hasNotes ? 'style="display:none"' : '' ?>
+                        class="text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-400 py-1">
+                        Adicionar nota
+                    </button>
                     <?php endif; ?>
                 </div>
                 <!-- Estado: edição (oculto) -->

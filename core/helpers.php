@@ -49,6 +49,19 @@ function format_phone(?string $raw): ?string
     };
 }
 
+/** Valor de um campo de formulário, já escapado para a tela. */
+function val(array $values, string $key): string
+{
+    return htmlspecialchars((string) ($values[$key] ?? ''), ENT_QUOTES, 'UTF-8');
+}
+
+/** Data de um campo de formulário: 2000-12-31 aparece como 31/12/2000, e o que não tem esse formato sai como foi digitado. */
+function date_val(array $values, string $key): string
+{
+    $date = preg_replace('/^(\d{4})-(\d{2})-(\d{2})$/', '$3/$2/$1', (string) ($values[$key] ?? ''));
+    return htmlspecialchars((string) $date, ENT_QUOTES, 'UTF-8');
+}
+
 /**
  * Formata um valor numérico como moeda no padrão brasileiro (R$).
  *

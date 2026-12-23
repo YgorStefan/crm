@@ -112,6 +112,89 @@ test.describe('Clientes', () => {
         expect(dialogs).toHaveLength(2);
     });
 
+    test('a nota se escreve, se edita e se apaga direto na ficha', async ({ page }) => {
+        const client = await createClient(page);
+        const dialogs = answerDialogs(page, [true]);
+        const card = page.locator('#notes-card');
+        const add = card.getByRole('button', { name: 'Adicionar nota' });
+        await page.goto(`/clients/${client.id}`);
+        await expect(card.getByTitle('Editar Nota')).toBeHidden();
+
+        await add.click();
+        await card.locator('textarea').fill('   ');
+        await card.getByRole('button', { name: 'Salvar' }).click();
+        await expect(add).toBeVisible();
+
+        await add.click();
+        await card.locator('textarea').fill('rascunho');
+        await card.getByRole('button', { name: 'Cancelar' }).click();
+        await expect(add).toBeVisible();
+        await expect(card).not.toContainText('rascunho');
+
+        await add.click();
+        await expect(card.locator('textarea')).toHaveValue('');
+        await card.locator('textarea').fill('Prefere contato à tarde');
+        await card.getByRole('button', { name: 'Salvar' }).click();
+        await expect(card.locator('#notes-text')).toHaveText('Prefere contato à tarde');
+        await expect(add).toBeHidden();
+
+        await page.reload();
+        await expect(card.locator('#notes-text')).toHaveText('Prefere contato à tarde');
+        await card.getByTitle('Editar Nota').click();
+        await card.locator('textarea').fill('Prefere contato cedo');
+        await card.getByRole('button', { name: 'Salvar' }).click();
+        await expect(card.locator('#notes-text')).toHaveText('Prefere contato cedo');
+
+        await card.getByTitle('Excluir Nota').click();
+        await expect(add).toBeVisible();
+        await expect(card.getByTitle('Editar Nota')).toBeHidden();
+        expect(dialogs).toEqual(['Excluir a nota deste cliente?']);
+        await page.reload();
+        await expect(add).toBeVisible();
+    });
+
+    test('cadastro recusado volta preenchido, e a máscara segue valendo', async ({ page }) => {
+        const existing = await createClient(page);
+        await page.goto(`/clients/${existing.id}/edit`);
+        const phone = await page.locator('input[name="phone"]').inputValue();
+
+        await page.goto('/clients/create');
+        await page.locator('input[name="name"]').fill('Cliente E2E Repetido');
+        await page.locator('input[name="phone"]').fill(phone);
+        await page.locator('input[name="birth_date"]').fill('29022000');
+        await page.locator('input[name="deal_value"]').fill('123456');
+        await page.locator('textarea[name="notes"]').fill('Texto que não pode se perder');
+        await page.getByRole('button', { name: 'Salvar Cliente' }).click();
+
+        await expect(page.locator('#flashMsg')).toContainText('Já existe um cliente cadastrado com este telefone');
+        await expect(page.locator('input[name="name"]')).toHaveValue('Cliente E2E Repetido');
+        await expect(page.locator('input[name="birth_date"]')).toHaveValue('29/02/2000');
+        await expect(page.locator('input[name="deal_value"]')).toHaveValue(/1\.234,56$/);
+        await expect(page.locator('textarea[name="notes"]')).toHaveValue('Texto que não pode se perder');
+
+        await page.locator('input[name="phone"]').fill(`119${String(Date.now()).slice(-8)}`);
+        await page.getByRole('button', { name: 'Salvar Cliente' }).click();
+        await expect(page).toHaveURL(/\/clients\/\d+$/);
+        await expect(page.locator('main')).toContainText('1.234,56');
+    });
+
+    test('cliente removido volta pela lista de removidos', async ({ page }) => {
+        const client = await createClient(page);
+        answerDialogs(page, [true]);
+        await page.goto(`/clients/${client.id}/edit`);
+        await page.getByRole('button', { name: 'Remover Cliente' }).click();
+        await expect(page.getByText('Cliente removido com sucesso.')).toBeVisible();
+
+        await page.getByRole('link', { name: /^Removidos \(\d+\)$/ }).click();
+        await expect(page).toHaveURL(/\/clients\/removed$/);
+        await page.getByRole('button', { name: `Restaurar ${client.name}` }).click();
+
+        await expect(page).toHaveURL(new RegExp(`/clients/${client.id}$`));
+        await expect(page.getByText('Cliente restaurado com sucesso.')).toBeVisible();
+        await page.goto('/clients/removed');
+        await expect(page.getByText(client.name)).toHaveCount(0);
+    });
+
     test('o x do aviso fecha a mensagem na hora', async ({ page }) => {
         // com o relogio parado o aviso nao some sozinho depois de 5s, entao so o clique no x pode tira-lo.
         await page.clock.install();

@@ -72,6 +72,7 @@ class ClientController extends Controller
 
         $stages = $this->stages->findAllOrdered();
         $users = $this->users->findAllActive();
+        $canRestore = in_array($_SESSION['user']['role'] ?? '', ['admin', 'seller'], true);
 
         $pagination = [
             'current_page' => $page,
@@ -89,6 +90,7 @@ class ClientController extends Controller
             'users'      => $users,
             'filters'    => $filters,
             'pagination' => $pagination,
+            'removed_count' => $canRestore ? $this->clients->countRemoved() : 0,
             'csrf_token' => CsrfMiddleware::getToken(),
         ]);
     }
@@ -104,6 +106,7 @@ class ClientController extends Controller
         $this->requireRole(['admin', 'seller']);
         $this->render('clients/create', [
             'title' => 'Novo Cliente — ' . APP_NAME,
+            'typed' => $this->takeTyped('/clients/create'),
             'stages' => $this->stages->findAllOrdered(),
             'users' => $this->users->findAllActive(),
             'csrf_token' => CsrfMiddleware::getToken(),
@@ -125,8 +128,7 @@ class ClientController extends Controller
         $stageId = (int) $this->inputPost('pipeline_stage_id');
 
         if (empty($name) || empty($stageId)) {
-            $this->flash('error', 'Nome e Etapa do Funil são obrigatórios.');
-            $this->redirect('/clients/create');
+            $this->backToForm('/clients/create', 'Nome e Etapa do Funil são obrigatórios.');
             return;
         }
 
@@ -134,8 +136,7 @@ class ClientController extends Controller
         // (PipelineStage::findById() já é escopado por tenant_id).
         $stage = $this->stages->findById($stageId);
         if (!$stage) {
-            $this->flash('error', 'Etapa do funil inválida.');
-            $this->redirect('/clients/create');
+            $this->backToForm('/clients/create', 'Etapa do funil inválida.');
             return;
         }
 
@@ -143,16 +144,14 @@ class ClientController extends Controller
 
         $error = self::invalidFieldMessage($data) ?? $this->emailInUseMessage($data['email']);
         if ($error !== null) {
-            $this->flash('error', $error);
-            $this->redirect('/clients/create');
+            $this->backToForm('/clients/create', $error);
             return;
         }
 
         if (!empty($data['phone'])) {
             $existing = $this->clients->findByPhone($data['phone']);
             if ($existing) {
-                $this->flash('error', 'Já existe um cliente cadastrado com este telefone: ' . $existing['name'] . '.');
-                $this->redirect('/clients/create');
+                $this->backToForm('/clients/create', 'Já existe um cliente cadastrado com este telefone: ' . $existing['name'] . '.');
                 return;
             }
         }
@@ -210,6 +209,24 @@ class ClientController extends Controller
         ];
     }
 
+    /** volta ao formulario com o aviso e com o que foi digitado, que a tela mostra uma vez so */
+    private function backToForm(string $path, string $message): void
+    {
+        $this->flash('error', $message);
+        // campo mandado como lista nao vem do formulario, e a tela so sabe mostrar texto.
+        $values = array_filter(array_intersect_key($_POST, array_flip(Client::COLUMNS)), 'is_string');
+        $_SESSION['client_form'] = ['path' => $path, 'values' => $values];
+        $this->redirect($path);
+    }
+
+    /** @return array<string, string> o que foi digitado neste formulario antes da recusa, ou vazio */
+    private function takeTyped(string $path): array
+    {
+        $kept = $_SESSION['client_form'] ?? null;
+        unset($_SESSION['client_form']);
+        return ($kept['path'] ?? null) === $path ? $kept['values'] : [];
+    }
+
     /** @param array<string, mixed> $data saida do clientDataFromRequest */
     private static function invalidFieldMessage(array $data): ?string
     {
@@ -217,6 +234,13 @@ class ClientController extends Controller
             if (mb_strlen((string) ($data[$field] ?? '')) > $max) {
                 return "{$label} deve ter no máximo {$max} caracteres.";
             }
+        }
+        // deal_value e DECIMAL(12,2) e notes e TEXT, que o banco mede em bytes.
+        if (abs(Client::parseMoney((string) ($data['deal_value'] ?? ''))) > 9999999999.99) {
+            return 'Crédito contratado acima do valor máximo.';
+        }
+        if (strlen((string) ($data['notes'] ?? '')) > 65535) {
+            return 'A nota é longa demais.';
         }
         foreach (['birth_date' => 'Data de nascimento', 'closed_at' => 'Data de fechamento'] as $field => $label) {
             $value = (string) ($data[$field] ?? '');
@@ -237,7 +261,7 @@ class ClientController extends Controller
             return 'Este e-mail já está em uso. Use outro ou deixe o campo em branco.';
         }
         return $owner['removed']
-            ? "Este e-mail é de um cliente removido: {$owner['name']}. Use outro ou deixe o campo em branco."
+            ? "Este e-mail é de um cliente removido: {$owner['name']}. Restaure o cadastro em Clientes, no link Removidos, ou use outro e-mail."
             : "Já existe um cliente cadastrado com este e-mail: {$owner['name']}.";
     }
 
@@ -291,6 +315,7 @@ class ClientController extends Controller
         $this->render('clients/edit', [
             'title' => 'Editar Cliente — ' . APP_NAME,
             'client' => $client,
+            'typed' => $this->takeTyped('/clients/' . $id . '/edit'),
             'stages' => $this->stages->findAllOrdered(),
             'users' => $this->users->findAllActive(),
             'csrf_token' => CsrfMiddleware::getToken(),
@@ -311,8 +336,7 @@ class ClientController extends Controller
         $name = $this->input('name');
 
         if (empty($name)) {
-            $this->flash('error', 'O nome do cliente é obrigatório.');
-            $this->redirect('/clients/' . $id . '/edit');
+            $this->backToForm('/clients/' . $id . '/edit', 'O nome do cliente é obrigatório.');
             return;
         }
 
@@ -325,8 +349,7 @@ class ClientController extends Controller
         $stageId = (int) $this->inputPost('pipeline_stage_id');
         $stage = $this->stages->findById($stageId);
         if (!$stage) {
-            $this->flash('error', 'Etapa do funil inválida.');
-            $this->redirect('/clients/' . $id . '/edit');
+            $this->backToForm('/clients/' . $id . '/edit', 'Etapa do funil inválida.');
             return;
         }
 
@@ -334,8 +357,7 @@ class ClientController extends Controller
 
         $error = self::invalidFieldMessage($data) ?? $this->emailInUseMessage($data['email'], $id);
         if ($error !== null) {
-            $this->flash('error', $error);
-            $this->redirect('/clients/' . $id . '/edit');
+            $this->backToForm('/clients/' . $id . '/edit', $error);
             return;
         }
 
@@ -378,6 +400,48 @@ class ClientController extends Controller
 
         $this->flash('success', 'Cliente removido com sucesso.');
         $this->redirect('/clients');
+    }
+
+    /** Lista os clientes removidos, para restaurar. */
+    public function removed(array $params = []): void
+    {
+        $this->requireRole(['admin', 'seller']);
+
+        $this->render('clients/removed', [
+            'title'      => 'Clientes removidos, ' . APP_NAME,
+            'clients'    => $this->clients->findRemoved(),
+            'csrf_token' => CsrfMiddleware::getToken(),
+        ]);
+    }
+
+    /** Devolve um cliente removido à lista de ativos. */
+    public function restore(array $params = []): void
+    {
+        $this->requireRole(['admin', 'seller']);
+
+        $id = (int) ($params['id'] ?? 0);
+        // juntos pelo mesmo motivo do destroy: restaurado sem a marca, o evento do
+        // google ficaria sem o link da ficha, e nao haveria como repetir a acao.
+        $db = Database::getInstance();
+        $db->beginTransaction();
+        try {
+            $restored = $this->clients->restore($id);
+            if ($restored) {
+                $this->tasks->markClientDescriptionPending($id);
+            }
+            $db->commit();
+        } catch (\Throwable $e) {
+            $db->rollBack();
+            throw $e;
+        }
+
+        if (!$restored) {
+            $this->flash('error', 'Este cliente não está mais na lista de removidos.');
+            $this->redirect('/clients/removed');
+            return;
+        }
+        $this->flash('success', 'Cliente restaurado com sucesso.');
+        $this->redirect('/clients/' . $id);
     }
 
     /**

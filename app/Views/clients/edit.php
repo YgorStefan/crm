@@ -5,10 +5,13 @@ $stages     = $stages ?? [];
 $users      = $users ?? [];
 $csrf_token = $csrf_token ?? '';
 
-// Função auxiliar para repopular os campos com os valores atuais do cliente
-function val(array $client, string $key): string
-{
-    return htmlspecialchars($client[$key] ?? '', ENT_QUOTES, 'UTF-8');
+$savedName  = $client['name'] ?? '';
+$savedStage = $client['pipeline_stage_id'] ?? null;
+$client     = array_merge($client, $typed ?? []);
+// etapa recusada nao esta na lista: sem a gravada de volta, o navegador marcaria
+// a primeira do funil, e o proximo salvar moveria o cliente para la.
+if (!in_array((string) $client['pipeline_stage_id'], array_map('strval', array_column($stages, 'id')), true)) {
+    $client['pipeline_stage_id'] = $savedStage;
 }
 $_jsV = static fn(string $f): string => is_file(__DIR__ . '/../../../public/assets/js/' . $f)
     ? (string) filemtime(__DIR__ . '/../../../public/assets/js/' . $f) : '0';
@@ -20,7 +23,7 @@ unset($_jsV);
         <a href="<?= APP_URL ?>/clients/<?= $client['id'] ?>" class="inline-flex items-center gap-1.5 text-sm font-medium text-gray-500 hover:text-indigo-600 dark:text-zinc-400 dark:hover:text-indigo-400 bg-gray-100 hover:bg-indigo-50 dark:bg-zinc-800 dark:hover:bg-indigo-900/30 px-3 py-1.5 rounded-lg transition-all">
             ↩ Voltar
         </a>
-        <h3 class="text-2xl font-bold text-gray-800 dark:text-white">Editar: <?= val($client, 'name') ?></h3>
+        <h3 class="text-2xl font-bold text-gray-800 dark:text-white">Editar: <?= htmlspecialchars($savedName, ENT_QUOTES, 'UTF-8') ?></h3>
     </div>
 
     <form method="POST" action="<?= APP_URL ?>/clients/<?= $client['id'] ?>/update"
@@ -74,13 +77,7 @@ unset($_jsV);
                     <label for="birth_date" class="block text-sm font-medium text-gray-700 dark:text-zinc-300 mb-1">Data de Nascimento</label>
                     <input type="text" name="birth_date" id="birth_date" maxlength="10"
                         class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-white dark:placeholder-zinc-500"
-                        placeholder="DD/MM/AAAA" value="<?php
-                        $bd = $client['birth_date'] ?? '';
-                        if ($bd && strlen($bd) === 10) {
-                            $parts = explode('-', $bd);
-                            echo $parts[2] . '/' . $parts[1] . '/' . $parts[0];
-                        }
-                        ?>">
+                        placeholder="DD/MM/AAAA" value="<?= date_val($client, 'birth_date') ?>">
                 </div>
             </div>
         </div>
@@ -167,13 +164,7 @@ unset($_jsV);
                     <input type="text" name="closed_at" id="closed_at" maxlength="10"
                         placeholder="DD/MM/AAAA"
                         class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-white dark:placeholder-zinc-500"
-                        value="<?php
-                            $ca = $client['closed_at'] ?? '';
-                            if ($ca && strlen($ca) === 10) {
-                                $p = explode('-', $ca);
-                                echo $p[2] . '/' . $p[1] . '/' . $p[0];
-                            }
-                        ?>">
+                        value="<?= date_val($client, 'closed_at') ?>">
                 </div>
 
                 <div>
@@ -192,7 +183,7 @@ unset($_jsV);
                 <div>
                     <label for="deal_value" class="block text-sm font-medium text-gray-700 dark:text-zinc-300 mb-1">Crédito contratado (R$)</label>
                     <input type="text" name="deal_value" id="deal_value" data-mask="currency"
-                        value="<?= number_format($client['deal_value'] ?? 0, 2, ',', '.') ?>"
+                        value="<?= number_format(\App\Models\Client::parseMoney((string) ($client['deal_value'] ?? '')), 2, ',', '.') ?>"
                         class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-white dark:placeholder-zinc-500">
                 </div>
 

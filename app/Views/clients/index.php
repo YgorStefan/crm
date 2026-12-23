@@ -22,12 +22,17 @@ unset($_jsV);
 
         <div class="flex items-baseline gap-3 lg:mr-2 flex-shrink-0">
             <h3 class="text-xl font-bold text-gray-800 dark:text-white">Clientes</h3>
-            <span class="text-xs text-gray-500 dark:text-zinc-400 whitespace-nowrap"><?= isset($pagination) ? (int) $pagination['total_items'] : count($clients) ?> encontrado(s)</span>
+            <div class="flex gap-3 lg:flex-col lg:gap-0">
+                <span class="text-xs text-gray-500 dark:text-zinc-400 whitespace-nowrap"><?= isset($pagination) ? (int) $pagination['total_items'] : count($clients) ?> encontrado(s)</span>
+                <?php if (!empty($removed_count)): ?>
+                <a href="<?= APP_URL ?>/clients/removed" class="text-xs text-gray-500 dark:text-zinc-400 underline hover:text-indigo-600 dark:hover:text-indigo-400 whitespace-nowrap">Removidos (<?= (int) $removed_count ?>)</a>
+                <?php endif; ?>
+            </div>
         </div>
 
         <div class="grid grid-cols-2 lg:flex lg:flex-wrap lg:items-center gap-2 flex-1">
             <input type="text" name="search" value="<?= htmlspecialchars($filters['search'], ENT_QUOTES, 'UTF-8') ?>"
-                   placeholder="Buscar por nome, empresa..." aria-label="Buscar clientes"
+                   placeholder="Nome, empresa, telefone, CPF..." aria-label="Buscar por nome, empresa, e-mail, telefone ou CPF/CNPJ"
                    class="col-span-2 lg:flex-none lg:w-64 lg:min-w-0 px-3 py-2 border border-gray-300 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white dark:placeholder-zinc-500 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none">
 
             <select name="stage_id" aria-label="Filtrar por etapa" class="lg:w-36 px-2 py-2 border border-gray-300 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none">
