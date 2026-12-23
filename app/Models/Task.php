@@ -306,6 +306,18 @@ class Task extends Model
     {
         $tenantId = $this->currentTenantId();
 
+        // a serie continua da ultima ocorrencia, entao apagar a linha dela a faria
+        // nascer de novo na proxima abertura do calendario. cancelada e sem cliente,
+        // ela some da tela, da ficha dele e do google, e as proximas nao mudam.
+        if ($this->isLastOfRunningSeries($tenantId, $id)) {
+            $stmt = $this->db->prepare(
+                "UPDATE tasks SET status = 'cancelled', client_id = NULL, google_sync_pending = google_sync_pending + 1
+                 WHERE id = :id AND tenant_id = :tenant_id"
+            );
+            $stmt->execute([':id' => $id, ':tenant_id' => $tenantId]);
+            return $stmt->rowCount() > 0;
+        }
+
         $this->db->beginTransaction();
         try {
             // as filhas somem junto pelo cascade da fk, entao os eventos delas
@@ -328,6 +340,25 @@ class Task extends Model
             $this->db->rollBack();
             throw $e;
         }
+    }
+
+    private function isLastOfRunningSeries(int $tenantId, int $id): bool
+    {
+        $stmt = $this->db->prepare(
+            "SELECT 1
+             FROM tasks t
+             JOIN tasks p ON p.id = t.recurrence_parent_id AND p.tenant_id = :tenant_id_p AND p.recurrence_type <> 'none'
+             WHERE t.id = :id
+               AND t.tenant_id = :tenant_id_t
+               AND NOT EXISTS (
+                   SELECT 1 FROM tasks s
+                   WHERE s.recurrence_parent_id = t.recurrence_parent_id
+                     AND s.tenant_id = :tenant_id_s
+                     AND s.due_date > t.due_date
+               )"
+        );
+        $stmt->execute([':tenant_id_p' => $tenantId, ':id' => $id, ':tenant_id_t' => $tenantId, ':tenant_id_s' => $tenantId]);
+        return $stmt->fetchColumn() !== false;
     }
 
     /**

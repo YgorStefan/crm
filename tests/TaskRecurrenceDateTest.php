@@ -169,4 +169,145 @@ final class TaskRecurrenceDateTest extends TestCase
 
         $this->assertSame(['28'], array_values(array_unique(array_map(fn (string $p): string => substr($p, 8, 2), $prazos))));
     }
+
+    /** @return array<string, array{string}> */
+    public static function tiposDeSerie(): array
+    {
+        return ['semanal' => ['weekly'], 'mensal' => ['monthly'], 'anual' => ['yearly']];
+    }
+
+    #[PHPUnit\Framework\Attributes\DataProvider('tiposDeSerie')]
+    public function testExcluirAUltimaOcorrenciaNaoAFazVoltar(string $tipo): void
+    {
+        $molde  = $this->molde($tipo, date('Y-m-d 10:00:00', strtotime('-1 day')));
+        $prazos = $this->gerar($molde);
+        $ultima = (int) $this->pdo->query("SELECT id FROM tasks WHERE recurrence_parent_id = {$molde} ORDER BY due_date DESC LIMIT 1")->fetchColumn();
+
+        $this->assertTrue((new Task())->delete($ultima));
+        $this->gerar($molde);
+
+        $visiveis = array_column((new Task())->findForCalendar(1, true), 'due_date');
+        $this->assertNotContains(end($prazos), $visiveis);
+        $this->assertCount(count($prazos), $visiveis, 'as outras ocorrencias e o molde continuam');
+    }
+
+    /** @return list<string> prazos que o calendario mostra depois de gerar, sem o molde */
+    private function visiveis(int $molde): array
+    {
+        $this->gerar($molde);
+        $stmt = $this->pdo->prepare("SELECT due_date FROM tasks WHERE recurrence_parent_id = :pid AND status <> 'cancelled' ORDER BY due_date");
+        $stmt->execute([':pid' => $molde]);
+        return $stmt->fetchAll(\PDO::FETCH_COLUMN);
+    }
+
+    private function excluir(int $molde, string $prazo): void
+    {
+        $stmt = $this->pdo->prepare('SELECT id FROM tasks WHERE recurrence_parent_id = :pid AND due_date = :prazo');
+        $stmt->execute([':pid' => $molde, ':prazo' => $prazo]);
+        $this->assertTrue((new Task())->delete((int) $stmt->fetchColumn()));
+    }
+
+    /** @return array<string, array{string, bool}> tipo e se exclui da primeira para a ultima */
+    public static function exclusoesEmSequencia(): array
+    {
+        return [
+            'semanal, da primeira para a ultima' => ['weekly', true],
+            'semanal, da ultima para a primeira' => ['weekly', false],
+            'mensal, da primeira para a ultima'  => ['monthly', true],
+            'mensal, da ultima para a primeira'  => ['monthly', false],
+        ];
+    }
+
+    #[PHPUnit\Framework\Attributes\DataProvider('exclusoesEmSequencia')]
+    public function testExcluirVariasSeguidasNaoFazNenhumaVoltar(string $tipo, bool $daPrimeira): void
+    {
+        $molde  = $this->molde($tipo, date('Y-m-d 10:00:00', strtotime('-1 day')));
+        $prazos = $this->gerar($molde);
+        $restam = $prazos;
+
+        foreach (array_slice($daPrimeira ? $prazos : array_reverse($prazos), 0, 60) as $prazo) {
+            $this->excluir($molde, $prazo);
+            $restam = array_values(array_diff($restam, [$prazo]));
+            $this->assertSame($restam, $this->visiveis($molde));
+        }
+    }
+
+    public function testExcluirAUltimaComAPrimeiraTarefaRemarcadaNaoMudaODiaDaSerie(): void
+    {
+        $molde  = $this->molde('yearly', date('Y-m-d 10:00:00', strtotime('-1 day')));
+        $prazos = $this->gerar($molde);
+        (new Task())->update($molde, ['due_date' => date('Y-m-d 10:00:00', strtotime('+15 days'))]);
+
+        $this->excluir($molde, $prazos[0]);
+
+        $this->assertSame($prazos, $this->gerar($molde), 'a excluida guarda o lugar dela');
+        $this->assertSame([], $this->visiveis($molde));
+    }
+
+    public function testExcluirAUltimaVencidaDeSerieParadaNaoPulaAProxima(): void
+    {
+        $molde = $this->molde('monthly', '2020-01-10 10:00:00');
+        $this->ocorrencia($molde, '2020-02-10 10:00:00');
+        // vencida e remarcada do dia 10 para o 13 antes de a serie parar.
+        $this->ocorrencia($molde, '2020-03-13 10:00:00');
+
+        $this->excluir($molde, '2020-03-13 10:00:00');
+
+        $proxima = new \DateTimeImmutable(date('Y-m-13 10:00:00'));
+        if ($proxima < new \DateTimeImmutable()) {
+            $proxima = $proxima->modify('+1 month');
+        }
+        $this->assertSame(['2020-02-10 10:00:00', $proxima->format('Y-m-d H:i:s')], array_slice($this->visiveis($molde), 0, 2));
+    }
+
+    public function testUltimaExcluidaSaiDaFichaDoCliente(): void
+    {
+        $this->pdo->exec("INSERT INTO clients (id, name, tenant_id) VALUES (10, 'Cliente Teste', 1)");
+        $molde = $this->molde('yearly', date('Y-m-d 10:00:00', strtotime('-1 day')));
+        $this->pdo->exec("UPDATE tasks SET client_id = 10 WHERE id = {$molde}");
+        $this->gerar($molde);
+        $id = (int) $this->pdo->query("SELECT id FROM tasks WHERE recurrence_parent_id = {$molde}")->fetchColumn();
+        $this->assertCount(2, (new Task())->findByClient(10));
+
+        (new Task())->delete($id);
+
+        $this->assertSame([$molde], array_column((new Task())->findByClient(10), 'id'));
+    }
+
+    public function testExcluirOcorrenciaDoMeioApagaALinhaDeVez(): void
+    {
+        $molde  = $this->molde('monthly', date('Y-m-d 10:00:00', strtotime('-1 day')));
+        $prazos = $this->gerar($molde);
+        $id     = (int) $this->pdo->query("SELECT id FROM tasks WHERE recurrence_parent_id = {$molde} ORDER BY due_date LIMIT 1")->fetchColumn();
+
+        $this->assertTrue((new Task())->delete($id));
+
+        $this->assertSame(array_slice($prazos, 1), $this->gerar($molde));
+    }
+
+    public function testExcluirAUltimaDeSerieEncerradaApagaALinhaDeVez(): void
+    {
+        $molde = $this->molde('none', '2026-01-10 10:00:00');
+        $this->ocorrencia($molde, '2026-02-10 10:00:00');
+        $id = (int) $this->pdo->query("SELECT id FROM tasks WHERE recurrence_parent_id = {$molde}")->fetchColumn();
+
+        $this->assertTrue((new Task())->delete($id));
+
+        $this->assertSame([], $this->gerar($molde));
+    }
+
+    public function testExcluirAUltimaOcorrenciaMandaTirarOEventoDoGoogle(): void
+    {
+        $molde = $this->molde('yearly', date('Y-m-d 10:00:00', strtotime('-1 day')));
+        $this->gerar($molde);
+        $this->pdo->exec("UPDATE tasks SET google_event_id = 'evtserie1', google_owner_id = 1, google_etag = 'etag-1', google_sync_pending = 0
+            WHERE recurrence_parent_id = {$molde}");
+        $id = (int) $this->pdo->query("SELECT id FROM tasks WHERE recurrence_parent_id = {$molde}")->fetchColumn();
+
+        (new Task())->delete($id);
+
+        $naFila = (new Task())->pendingForUser(1, 50);
+        $this->assertSame(['evtserie1'], array_values(array_filter(array_column($naFila, 'google_event_id'))));
+        $this->assertSame('cancelled', $this->pdo->query("SELECT status FROM tasks WHERE id = {$id}")->fetchColumn());
+    }
 }

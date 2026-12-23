@@ -227,7 +227,7 @@ class TaskController extends Controller
     public function getTask(array $params = []): void
     {
         $id = (int) ($params['id'] ?? 0);
-        $task = $this->tasks->findById($id);
+        $task = $this->findOpenableTask($id);
 
         if (!$task) {
             $this->json(ApiResponse::error('Tarefa não encontrada.'), 404);
@@ -242,6 +242,18 @@ class TaskController extends Controller
         }
 
         $this->json($task);
+    }
+
+    /**
+     * a cancelada nao aparece em tela nenhuma que edite: quem ainda a tem aberta
+     * recebe o mesmo aviso da removida, em vez de salvar no vazio ou traze-la de volta.
+     *
+     * @return array<string, mixed>|false
+     */
+    private function findOpenableTask(int $id): array|false
+    {
+        $task = $this->tasks->findById($id);
+        return is_array($task) && $task['status'] !== 'cancelled' ? $task : false;
     }
 
     /** @param array<string, mixed> $task */
@@ -551,7 +563,7 @@ class TaskController extends Controller
     {
         $id = (int) ($params['id'] ?? 0);
 
-        $task = $this->tasks->findById($id);
+        $task = $this->findOpenableTask($id);
         if (!$task) {
             $this->rejectTaskRequest('Tarefa não encontrada.', '/tasks', 404);
             return;
@@ -642,7 +654,7 @@ class TaskController extends Controller
     {
         $id = (int) ($params['id'] ?? 0);
 
-        $task = $this->tasks->findById($id);
+        $task = $this->findOpenableTask($id);
         if (!$task) {
             $this->rejectTaskRequest('Tarefa não encontrada.', '/tasks', 404);
             return;
@@ -667,7 +679,7 @@ class TaskController extends Controller
     {
         $id = (int) ($params['id'] ?? 0);
 
-        $task = $this->tasks->findById($id);
+        $task = $this->findOpenableTask($id);
         if (!$task) {
             $this->json(ApiResponse::error('Tarefa não encontrada.'), 404);
             return;

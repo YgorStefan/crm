@@ -418,6 +418,26 @@ class TaskStoreValidationTest extends TestCase
         $this->assertSame('2026-06-22 10:00:00', $this->pdo->query("SELECT due_date FROM tasks WHERE id = {$id}")->fetchColumn());
     }
 
+    /** @return array<string, array{string}> */
+    public static function acoesSobreUmaTarefa(): array
+    {
+        return ['abrir' => ['getTask'], 'editar' => ['update'], 'excluir' => ['destroy'], 'cancelar a serie' => ['cancelRecurrence']];
+    }
+
+    #[PHPUnit\Framework\Attributes\DataProvider('acoesSobreUmaTarefa')]
+    public function testTarefaCanceladaRespondeComoRemovida(string $acao): void
+    {
+        $_SERVER['HTTP_X_REQUESTED_WITH'] = 'XMLHttpRequest';
+        $id = $this->tarefaExistente();
+        $this->pdo->exec("UPDATE tasks SET status = 'cancelled'");
+        $_POST = ['status' => 'done'];
+
+        $resposta = $this->resposta(fn () => (new CapturingTaskController())->$acao(['id' => (string) $id]));
+
+        $this->assertRespondeuErro($resposta, 404, 'Tarefa não encontrada.');
+        $this->assertSame('cancelled', $this->pdo->query('SELECT status FROM tasks')->fetchColumn());
+    }
+
     private function codigoDaRecusaDoModel(callable $acao): int
     {
         try {
