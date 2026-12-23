@@ -260,6 +260,22 @@ final class TaskRecurrenceDateTest extends TestCase
         $this->assertSame(['2020-02-10 10:00:00', $proxima->format('Y-m-d H:i:s')], array_slice($this->visiveis($molde), 0, 2));
     }
 
+    public function testExcluirATarefaRemarcadaParaOAnoErradoDevolveASerieAoLugar(): void
+    {
+        $molde  = $this->molde('weekly', date('Y-m-d 10:00:00', strtotime('-1 day')));
+        $prazos = $this->gerar($molde);
+        $errado = date('Y-m-d 10:00:00', strtotime($prazos[1] . ' +2 years'));
+        $this->pdo->prepare('UPDATE tasks SET due_date = :novo WHERE recurrence_parent_id = :pid AND due_date = :prazo')
+            ->execute([':novo' => $errado, ':pid' => $molde, ':prazo' => $prazos[1]]);
+
+        $this->excluir($molde, $errado);
+        // o tempo passa: sem as quatro ultimas, a serie tem o que gerar ate doze meses a frente.
+        $ultimas = array_slice($prazos, -4);
+        $this->pdo->exec("DELETE FROM tasks WHERE recurrence_parent_id = {$molde} AND due_date >= '{$ultimas[0]}' AND status <> 'cancelled'");
+
+        $this->assertSame(array_values(array_diff($prazos, [$prazos[1]])), $this->visiveis($molde));
+    }
+
     public function testUltimaExcluidaSaiDaFichaDoCliente(): void
     {
         $this->pdo->exec("INSERT INTO clients (id, name, tenant_id) VALUES (10, 'Cliente Teste', 1)");

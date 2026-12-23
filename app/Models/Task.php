@@ -309,6 +309,8 @@ class Task extends Model
         // a serie continua da ultima ocorrencia, entao apagar a linha dela a faria
         // nascer de novo na proxima abertura do calendario. cancelada e sem cliente,
         // ela some da tela, da ficha dele e do google, e as proximas nao mudam.
+        // depois do horizonte ela so chega por remarcacao, como um ano digitado
+        // errado, e guardar essa data deixaria a serie parada ate la.
         if ($this->isLastOfRunningSeries($tenantId, $id)) {
             $stmt = $this->db->prepare(
                 "UPDATE tasks SET status = 'cancelled', client_id = NULL, google_sync_pending = google_sync_pending + 1
@@ -350,6 +352,7 @@ class Task extends Model
              JOIN tasks p ON p.id = t.recurrence_parent_id AND p.tenant_id = :tenant_id_p AND p.recurrence_type <> 'none'
              WHERE t.id = :id
                AND t.tenant_id = :tenant_id_t
+               AND t.due_date <= :horizon
                AND NOT EXISTS (
                    SELECT 1 FROM tasks s
                    WHERE s.recurrence_parent_id = t.recurrence_parent_id
@@ -357,8 +360,20 @@ class Task extends Model
                      AND s.due_date > t.due_date
                )"
         );
-        $stmt->execute([':tenant_id_p' => $tenantId, ':id' => $id, ':tenant_id_t' => $tenantId, ':tenant_id_s' => $tenantId]);
+        $stmt->execute([
+            ':tenant_id_p' => $tenantId,
+            ':id'          => $id,
+            ':tenant_id_t' => $tenantId,
+            ':horizon'     => self::seriesHorizon()->format('Y-m-d H:i:s'),
+            ':tenant_id_s' => $tenantId,
+        ]);
         return $stmt->fetchColumn() !== false;
+    }
+
+    /** ate quando as ocorrencias das series sao criadas */
+    private static function seriesHorizon(): \DateTime
+    {
+        return (new \DateTime())->modify('+12 months');
     }
 
     /** se apagar esta tarefa leva outras junto, pelo cascade da fk. */
@@ -588,7 +603,7 @@ class Task extends Model
 
         if (!$recurringParents) return;
 
-        $horizon = (new \DateTime())->modify('+12 months');
+        $horizon = self::seriesHorizon();
         // Geracao materializa varias linhas: agrupa em transacao para evitar
         // insercoes parciais caso uma das tarefas-pai falhe no meio.
         $this->db->beginTransaction();
