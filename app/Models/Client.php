@@ -66,8 +66,7 @@ class Client extends Model
             $digits   = self::searchDigits((string) $filters['search']);
             if ($digits !== null) {
                 $byNumber = " OR REGEXP_REPLACE(c.phone, '[^0-9]', '') LIKE :search_phone"
-                          . " OR REGEXP_REPLACE(c.phone, '[^0-9]', '') = :search_mobile"
-                          . " OR REGEXP_REPLACE(c.cnpj_cpf, '[^0-9]', '') LIKE :search_doc";
+                          . " OR REGEXP_REPLACE(c.phone, '[^0-9]', '') = :search_mobile";
                 // o cadastro guarda so ddd e numero, sem o 55 do pais nem o zero do ddd. o nono
                 // digito falta em parte dos cadastros e em muito celular que o whatsapp mostra,
                 // entao vale tambem o numero inteiro na outra forma.
@@ -76,7 +75,13 @@ class Client extends Model
                 $params[':search_mobile'] = strlen($phone) === 11
                     ? preg_replace('/^(\d{2})9(\d{8})$/', '$1$2', $phone)
                     : preg_replace('/^(\d{2})([6-9]\d{7})$/', '${1}9$2', $phone);
-                $params[':search_doc']    = '%' . $digits . '%';
+            }
+            // o cnpj novo pode ter letras, entao o pedaco dele vale com pelo menos um
+            // numero; sem isso, toda busca por nome olharia tambem o documento.
+            $document = normalize_document((string) $filters['search']);
+            if (strlen($document) >= 3 && preg_match('/\d/', $document) === 1) {
+                $byNumber .= " OR REGEXP_REPLACE(c.cnpj_cpf, '[^0-9A-Za-z]', '') LIKE :search_doc";
+                $params[':search_doc'] = '%' . $document . '%';
             }
             $sql .= " AND (c.name LIKE :search1 OR c.company LIKE :search2 OR c.email LIKE :search3{$byNumber})";
             $params[':search1'] = '%' . $filters['search'] . '%';

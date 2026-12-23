@@ -49,6 +49,55 @@ function format_phone(?string $raw): ?string
     };
 }
 
+/** CPF ou CNPJ como o banco guarda: maiúsculo e sem pontuação. */
+function normalize_document(string $raw): string
+{
+    return (string) preg_replace('/[^0-9A-Z]/', '', strtoupper($raw));
+}
+
+/**
+ * Confere os dígitos verificadores de um CPF ou CNPJ já sem pontuação. O CNPJ
+ * emitido desde julho de 2026 pode ter letras nas 12 primeiras posições, e nele
+ * cada caractere vale o código ASCII menos 48, que para número dá o próprio número.
+ */
+function is_valid_document(string $document): bool
+{
+    $isCpf = preg_match('/^\d{11}$/', $document) === 1;
+    if (!$isCpf && preg_match('/^[0-9A-Z]{12}\d{2}$/', $document) !== 1) {
+        return false;
+    }
+    // todos iguais passa na conta, mas ninguém recebe um número assim.
+    if (preg_match('/^(.)\1+$/', $document) === 1) {
+        return false;
+    }
+
+    $maxWeight = $isCpf ? 11 : 9;
+    $base      = substr($document, 0, -2);
+    for ($digit = 0; $digit < 2; $digit++) {
+        $sum    = 0;
+        $weight = 2;
+        foreach (array_reverse(str_split($base)) as $char) {
+            $sum   += (ord($char) - 48) * $weight;
+            $weight = $weight === $maxWeight ? 2 : $weight + 1;
+        }
+        $rest  = $sum % 11;
+        $base .= $rest < 2 ? 0 : 11 - $rest;
+    }
+    return $base === $document;
+}
+
+/** Pontua CPF e CNPJ, com ou sem letras. O que não tem esse formato sai como está gravado. */
+function format_document(?string $raw): ?string
+{
+    $document = normalize_document((string) $raw);
+
+    return match (true) {
+        preg_match('/^\d{11}$/', $document) === 1 => preg_replace('/^(.{3})(.{3})(.{3})(.{2})$/', '$1.$2.$3-$4', $document),
+        strlen($document) === 14                  => preg_replace('/^(.{2})(.{3})(.{3})(.{4})(.{2})$/', '$1.$2.$3/$4-$5', $document),
+        default                                   => $raw,
+    };
+}
+
 /** Valor de um campo de formulário, já escapado para a tela. */
 function val(array $values, string $key): string
 {

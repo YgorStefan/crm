@@ -178,6 +178,44 @@ test.describe('Clientes', () => {
         await expect(page.locator('main')).toContainText('1.234,56');
     });
 
+    test('cnpj com letras se digita, se grava, aparece na ficha e se busca', async ({ page }) => {
+        const doc = page.locator('input[name="cnpj_cpf"]');
+        const name = `Cliente E2E Letras ${Date.now()}`;
+        await page.goto('/clients/create');
+
+        for (const [typed, shown] of [
+            ['11122233396', '111.222.333-96'],
+            ['12abc34501de35', '12.ABC.345/01DE-35'],
+            ['12.ABC.345/01DE-35', '12.ABC.345/01DE-35'],
+            ['00000000000191', '00.000.000/0001-91'],
+            ['12ABC34501DEX3Y59', '12.ABC.345/01DE-35'],
+        ]) {
+            await doc.fill('');
+            await doc.pressSequentially(typed);
+            await expect(doc).toHaveValue(shown);
+        }
+
+        await page.locator('input[name="name"]').fill(name);
+        await doc.fill('12.ABC.345/01DE-36');
+        await page.getByRole('button', { name: 'Salvar Cliente' }).click();
+        await expect(page.locator('#flashMsg')).toContainText('CPF ou CNPJ inválido');
+        await expect(page.locator('input[name="name"]')).toHaveValue(name);
+        await expect(doc).toHaveValue('12.ABC.345/01DE-36');
+
+        await doc.fill('12.ABC.345/01DE-35');
+        await page.getByRole('button', { name: 'Salvar Cliente' }).click();
+        await expect(page).toHaveURL(/\/clients\/\d+$/);
+        await expect(page.locator('main')).toContainText('12.ABC.345/01DE-35');
+
+        await page.getByRole('link', { name: /Editar/ }).first().click();
+        await page.waitForLoadState('load');
+        await page.getByRole('button', { name: 'Salvar Alterações' }).click();
+        await expect(page.locator('main')).toContainText('12.ABC.345/01DE-35');
+
+        await page.goto('/clients?search=' + encodeURIComponent('01de-35'));
+        await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
+    });
+
     test('cliente removido volta pela lista de removidos', async ({ page }) => {
         const client = await createClient(page);
         answerDialogs(page, [true]);

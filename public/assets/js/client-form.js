@@ -36,16 +36,17 @@
 
             const cpf = f.querySelector('[name="cnpj_cpf"]');
             cpf?.addEventListener('input', function () {
-                let v = this.value.replace(/\D/g, '').substring(0, 14);
-                if (v.length <= 11) {
+                const raw = this.value.toUpperCase().replace(/[^0-9A-Z]/g, '');
+                // o cnpj novo pode ter letras, menos nas duas ultimas posicoes.
+                let v = raw.substring(0, 12) + raw.substring(12).replace(/\D/g, '').substring(0, 2);
+                if (v.length <= 11 && !/[A-Z]/.test(v)) {
                     v = v.replace(/(\d{3})(\d)/, '$1.$2')
                          .replace(/(\d{3})(\d)/, '$1.$2')
                          .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
                 } else {
-                    v = v.replace(/(\d{2})(\d)/, '$1.$2')
-                         .replace(/(\d{3})(\d)/, '$1.$2')
-                         .replace(/(\d{3})(\d)/, '$1/$2')
-                         .replace(/(\d{4})(\d{1,2})$/, '$1-$2');
+                    v = [v.substring(0, 2), v.substring(2, 5), v.substring(5, 8)].filter(Boolean).join('.')
+                        + (v.length > 8 ? '/' + v.substring(8, 12) : '')
+                        + (v.length > 12 ? '-' + v.substring(12) : '');
                 }
                 this.value = v;
             });
@@ -115,7 +116,7 @@
             const f = this.#form;
             f.addEventListener('submit', e => {
                 // Remove máscaras dos campos numéricos
-                ['phone', 'cnpj_cpf', 'zip_code'].forEach(name => {
+                ['phone', 'zip_code'].forEach(name => {
                     const el = f.querySelector('[name="' + name + '"]');
                     if (el) el.value = el.value.replace(/\D/g, '');
                 });
