@@ -71,10 +71,10 @@ final class GoogleAuth
         ]), self::EXCHANGE_TIMEOUT_MS);
 
         if (self::isTransient($response['status'])) {
-            throw new GoogleUnavailable("O Google não respondeu à troca do código (HTTP {$response['status']}).");
+            throw new GoogleUnavailable("O Google não respondeu à troca do código (HTTP {$response['status']}).", $response['status']);
         }
         if ($response['status'] !== 200) {
-            throw new GoogleAccessDenied("O Google recusou a troca do código (HTTP {$response['status']}).");
+            throw new GoogleAccessDenied("O Google recusou a troca do código (HTTP {$response['status']}).", $response['status']);
         }
 
         $data = json_decode($response['body'], true);
@@ -254,7 +254,7 @@ final class GoogleAuth
 
         // invalid_client e afins sao configuracao do app: reconectar nao resolve,
         // entao a conta fica ativa.
-        throw new GoogleUnavailable("A renovação do token falhou (HTTP {$response['status']}).");
+        throw new GoogleUnavailable("A renovação do token falhou (HTTP {$response['status']}).", $response['status']);
     }
 
     public function disconnect(int $userId): void

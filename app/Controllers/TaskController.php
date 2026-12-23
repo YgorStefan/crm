@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use Core\Controller;
+use Core\ErrorHandler;
 use Core\Http\ApiResponse;
 use Core\Logger;
 use Core\Middleware\CsrfMiddleware;
@@ -69,11 +70,7 @@ class TaskController extends Controller
                 $googleStatus = 'reconnect';
             }
         } catch (\Throwable $e) {
-            (new Logger())->error('[TaskController] feed do calendario sem o google', [
-                'user_id'   => $userId,
-                'exception' => $e::class,
-                'message'   => $e->getMessage(),
-            ]);
+            (new Logger())->error('[TaskController] feed do calendario sem o google', ['user_id' => $userId] + ErrorHandler::describe($e));
             $googleStatus = 'degraded';
         }
 
@@ -203,10 +200,8 @@ class TaskController extends Controller
             }
         } catch (\Throwable $e) {
             (new Logger())->error('[TaskController] envio ao google depois de salvar', [
-                'user_id'   => (int) ($_SESSION['user']['id'] ?? 0),
-                'exception' => $e::class,
-                'message'   => $e->getMessage(),
-            ]);
+                'user_id' => (int) ($_SESSION['user']['id'] ?? 0),
+            ] + ErrorHandler::describe($e));
         }
     }
 

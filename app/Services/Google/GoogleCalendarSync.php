@@ -7,6 +7,7 @@ namespace App\Services\Google;
 use App\Models\GoogleAccount;
 use App\Models\GoogleEventDeletion;
 use App\Models\Task;
+use Core\ErrorHandler;
 use Core\Logger;
 
 final class GoogleCalendarSync
@@ -1491,9 +1492,6 @@ final class GoogleCalendarSync
         if ($taskId !== null) {
             $context['task_id'] = $taskId;
         }
-        $this->logger->error("[GoogleCalendarSync] {$what}", $context + [
-            'exception' => $e::class,
-            'message'   => $e->getMessage(),
-        ]);
+        $this->logger->error("[GoogleCalendarSync] {$what}", $context + ErrorHandler::describe($e));
     }
 }

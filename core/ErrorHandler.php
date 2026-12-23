@@ -29,15 +29,25 @@ final class ErrorHandler
         register_shutdown_function($this->handleShutdown(...));
     }
 
-    public function handleException(\Throwable $e): void
+    /**
+     * o que vai para o log sobre um erro. a mensagem fica fora porque pode trazer
+     * dado de cliente (o valor de um campo repetido no banco) ou token; a classe,
+     * o codigo e o lugar bastam.
+     *
+     * @return array{exception:class-string, code:int|string, at:string, driver_code?:int|string}
+     */
+    public static function describe(\Throwable $e): array
     {
-        // a mensagem fica fora porque pode trazer dado de cliente (o valor de um
-        // campo repetido no banco) ou token; a classe, o codigo e o lugar bastam.
         $context = ['exception' => $e::class, 'code' => $e->getCode(), 'at' => self::place($e->getFile(), $e->getLine())];
         if ($e instanceof \PDOException && isset($e->errorInfo[1])) {
             $context['driver_code'] = $e->errorInfo[1];
         }
-        $this->report($context);
+        return $context;
+    }
+
+    public function handleException(\Throwable $e): void
+    {
+        $this->report(self::describe($e));
     }
 
     public function handleShutdown(): void

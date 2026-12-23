@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use Core\Controller;
+use Core\ErrorHandler;
 use Core\Http\ApiResponse;
 use Core\Logger;
 use App\Models\Interaction;
@@ -54,9 +55,9 @@ class InteractionController extends Controller
                 'occurred_at' => $occurredAt,
             ]);
         } catch (\Throwable $e) {
-            // Loga a exceção real internamente; o usuário recebe mensagem genérica
-            // (detalhes de schema/SQL não devem vazar para o navegador)
-            (new Logger())->error('[InteractionController::store] falha ao registrar interacao', ['client_id' => $clientId, 'exception' => $e->getMessage()]);
+            // o usuario recebe mensagem generica: detalhe de schema ou de sql nao
+            // deve vazar para o navegador.
+            (new Logger())->error('[InteractionController::store] falha ao registrar interacao', ['client_id' => $clientId] + ErrorHandler::describe($e));
             $this->flash('error', 'Não foi possível registrar a interação. Tente novamente.');
             $this->redirect('/clients/' . $clientId);
             return;

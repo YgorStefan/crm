@@ -1434,7 +1434,7 @@ final class GoogleDrainTest extends TestCase
             public function pendingForUser(int $userId, int $limit): array
             {
                 if ($userId === 1) {
-                    throw new \RuntimeException('falha de banco falsa');
+                    throw new \RuntimeException('falha com joana@exemplo.com', 1062);
                 }
                 return parent::pendingForUser($userId, $limit);
             }
@@ -1445,6 +1445,8 @@ final class GoogleDrainTest extends TestCase
         $this->assertSame(1, $this->pendencia($daAna));
         $this->assertNull($this->contaDe(self::ANA)['drain_until']);
         $this->assertSame(0, $this->pendencia($daBia));
-        $this->assertStringContainsString('falha de banco falsa', $this->logs());
+        $logs = $this->logs();
+        $this->assertStringContainsString('"exception":"RuntimeException","code":1062,"at":"tests/GoogleDrainTest.php:', $logs);
+        $this->assertStringNotContainsString('joana', $logs);
     }
 }

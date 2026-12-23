@@ -1135,7 +1135,9 @@ final class GoogleWindowTest extends TestCase
 
         $this->assertSame('degraded', $janela['status']);
         $this->assertSame([$id], self::ids($janela['tasks']));
-        $this->assertStringContainsString('falha de banco falsa', $this->logs());
+        $logs = $this->logs();
+        $this->assertStringContainsString('"exception":"RuntimeException","code":0,"at":"tests/GoogleWindowTest.php:', $logs);
+        $this->assertStringNotContainsString('falha de banco falsa', $logs);
     }
 
     public function testSemConfiguracaoSoLeOBanco(): void
