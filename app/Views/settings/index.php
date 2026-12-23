@@ -1,7 +1,7 @@
 <?php
 // Variáveis injetadas pelo Controller::render() via extract($data)
 $tenant        = $tenant ?? [];
-$has_gmaps_key = $has_gmaps_key ?? false;
+$gmaps_key_status = $gmaps_key_status ?? 'missing';
 $csrf_token    = $csrf_token ?? '';
 ?>
 <div class="max-w-2xl mx-auto">
@@ -79,9 +79,13 @@ $csrf_token    = $csrf_token ?? '';
                 <label for="gmapsKeyInput" class="block text-sm font-medium text-gray-700 dark:text-zinc-300 mb-1">
                     Chave API Google Maps
                 </label>
-                <?php if ($has_gmaps_key): ?>
+                <?php if ($gmaps_key_status === 'ok'): ?>
                     <p class="text-xs text-green-600 dark:text-green-400 mb-2 flex items-center gap-1">
                         ✅ Chave configurada. Preencha abaixo apenas para substituir.
+                    </p>
+                <?php elseif ($gmaps_key_status === 'unreadable'): ?>
+                    <p class="text-xs text-amber-600 dark:text-amber-400 mb-2 flex items-center gap-1">
+                        ⚠️ A chave salva não pode mais ser lida pelo servidor. Cole a chave de novo para a Prospecção funcionar.
                     </p>
                 <?php else: ?>
                     <p class="text-xs text-amber-600 dark:text-amber-400 mb-2 flex items-center gap-1">
@@ -90,7 +94,7 @@ $csrf_token    = $csrf_token ?? '';
                 <?php endif; ?>
                 <div class="relative">
                     <input type="password" name="google_maps_api_key" id="gmapsKeyInput"
-                        autocomplete="off" placeholder="<?= $has_gmaps_key ? 'Nova chave (deixe vazio para manter a atual)' : 'Cole sua chave API aqui' ?>"
+                        autocomplete="off" placeholder="<?= $gmaps_key_status === 'ok' ? 'Nova chave (deixe vazio para manter a atual)' : 'Cole sua chave API aqui' ?>"
                         class="w-full px-3 py-2 pr-10 border border-gray-300 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none">
                     <button type="button" id="toggleGmapsKey"
                         class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-zinc-300 text-xs px-1"

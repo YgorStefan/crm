@@ -25,24 +25,6 @@ class PlacesApiService
     }
 
     /**
-     * Deriva a chave AES-256-CBC a partir da APP_KEY.
-     *
-     * Se APP_KEY começa com 'base64:', usa os 32 bytes brutos diretamente
-     * (entropia máxima, estilo Laravel). Caso contrário, deriva via SHA-256
-     * como fallback robusto para qualquer formato de string.
-     */
-    private function deriveAesKey(): string
-    {
-        if (str_starts_with($this->appKey, 'base64:')) {
-            $raw = base64_decode(substr($this->appKey, 7));
-            if (strlen($raw) === 32) {
-                return $raw;
-            }
-        }
-        return hash('sha256', $this->appKey, true);
-    }
-
-    /**
      * Lê e descriptografa a chave da API do banco para o tenant.
      *
      * @throws \RuntimeException API_KEY_NOT_CONFIGURED | API_KEY_DECRYPT_FAILED
@@ -58,15 +40,8 @@ class PlacesApiService
             throw new \RuntimeException('API_KEY_NOT_CONFIGURED');
         }
 
-        $parts = explode(':', $row['google_maps_api_key'], 2);
-        if (count($parts) !== 2) {
-            throw new \RuntimeException('API_KEY_DECRYPT_FAILED');
-        }
-
-        $iv        = base64_decode($parts[0]);
-        $decrypted = openssl_decrypt($parts[1], 'aes-256-cbc', $this->deriveAesKey(), 0, $iv);
-
-        if ($decrypted === false) {
+        $decrypted = self::decryptKey((string) $row['google_maps_api_key'], $this->appKey);
+        if ($decrypted === null) {
             throw new \RuntimeException('API_KEY_DECRYPT_FAILED');
         }
 
@@ -163,13 +138,30 @@ class PlacesApiService
     }
 
     /**
+     * Situação da chave guardada no tenant. 'unreadable' é a cifrada com uma
+     * APP_KEY que não é mais a do servidor: ela existe, mas não serve.
+     *
+     * @return 'missing'|'ok'|'unreadable'
+     */
+    public static function keyStatus(?string $stored, string $appKey): string
+    {
+        if ($stored === null || $stored === '') {
+            return 'missing';
+        }
+        return $appKey !== '' && self::decryptKey($stored, $appKey) !== null ? 'ok' : 'unreadable';
+    }
+
+    /**
      * Criptografa uma chave de API para armazenamento no banco.
      * Retorna string no formato base64(iv):ciphertext.
-     * Usa a mesma lógica de deriveAesKey() para consistência.
+     *
+     * Se APP_KEY começa com 'base64:', usa os 32 bytes brutos diretamente
+     * (entropia máxima, estilo Laravel). Caso contrário, deriva via SHA-256
+     * como fallback robusto para qualquer formato de string.
      */
     public static function encryptKey(string $apiKey, string $appKey): string
     {
-        // Mesma lógica do deriveAesKey() — deve permanecer sincronizada
+        // Mesma lógica do decryptKey() — deve permanecer sincronizada
         if (str_starts_with($appKey, 'base64:')) {
             $raw = base64_decode(substr($appKey, 7));
             $key = strlen($raw) === 32 ? $raw : hash('sha256', $appKey, true);
