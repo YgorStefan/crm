@@ -227,14 +227,6 @@ class ClientController extends Controller
         return null;
     }
 
-    private static function isRealDate(string $value): bool
-    {
-        // o php aceita 31 de fevereiro e o empurra para marco, entao a data so
-        // vale quando sai igual ao que entrou.
-        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
-        return $date !== false && $date->format('Y-m-d') === $value;
-    }
-
     private function emailInUseMessage(string $email, ?int $exceptId = null): ?string
     {
         $owner = $email !== '' ? $this->clients->findEmailOwner($email) : null;

@@ -12,6 +12,11 @@ class ColdContactController extends Controller
 {
     private const MAX_CSV_BYTES = 5 * 1024 * 1024;
     private const MAX_CSV_ROWS  = 50000;
+    // tamanho das colunas de cold_contacts: uma linha maior faz o banco recusar
+    // o insert, e a transacao da importacao cairia inteira por causa dela.
+    private const MAX_PHONE     = 20;
+    private const MAX_NAME      = 150;
+    private const MAX_LIST_NAME = 100;
 
     public function __construct(
         private ColdContact $coldContacts = new ColdContact(),
@@ -83,18 +88,24 @@ class ColdContactController extends Controller
             return;
         }
 
+        if (mb_strlen($tipoLista) > self::MAX_LIST_NAME) {
+            $this->flash('error', 'O campo "Tipo de lista" deve ter no máximo ' . self::MAX_LIST_NAME . ' caracteres.');
+            $this->redirect('/cold-contacts');
+            return;
+        }
+
         if (!empty($telefoneEnviado) && (!ctype_digit($telefoneEnviado) || strlen($telefoneEnviado) > 4)) {
             $this->flash('error', 'Telefone enviado deve ser numérico com até 4 dígitos.');
             $this->redirect('/cold-contacts');
             return;
         }
 
-        $dataNormalizada = null;
-        if (!empty($dataMensagem)) {
-            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $dataMensagem)) {
-                $dataNormalizada = $dataMensagem;
-            }
+        if ($dataMensagem !== '' && !self::isRealDate($dataMensagem)) {
+            $this->flash('error', 'Data da mensagem inválida.');
+            $this->redirect('/cold-contacts');
+            return;
         }
+        $dataNormalizada = $dataMensagem !== '' ? $dataMensagem : null;
 
         // Valida upload do arquivo
         $uploadError = $_FILES['csv_file']['error'] ?? UPLOAD_ERR_NO_FILE;
@@ -111,7 +122,7 @@ class ColdContactController extends Controller
         // Confirma que o arquivo veio mesmo de um upload HTTP (padrão OWASP) —
         // sem isso, um tmp_name forjado poderia apontar para qualquer arquivo
         // legível pelo processo PHP.
-        if ($tmpPath === '' || !is_uploaded_file($tmpPath)) {
+        if ($tmpPath === '' || !$this->isHttpUpload($tmpPath)) {
             $this->flash('error', 'Upload inválido.');
             $this->redirect('/cold-contacts');
             return;
@@ -142,20 +153,39 @@ class ColdContactController extends Controller
             return;
         }
 
-        $handle = fopen($tmpPath, 'r');
-        if (!$handle) {
+        $csv    = file_get_contents($tmpPath);
+        $handle = fopen('php://temp', 'r+');
+        if ($csv === false || $handle === false) {
             $this->flash('error', 'Não foi possível ler o arquivo CSV enviado.');
             $this->redirect('/cold-contacts');
             return;
         }
 
-        // Autodetecta separador a partir da primeira linha
-        $firstLine = fgets($handle);
+        // o excel do mac grava o fim de linha so com \r, que o fgetcsv nao reconhece:
+        // o arquivo inteiro viraria uma linha.
+        if (!str_contains($csv, "\n")) {
+            $csv = str_replace("\r", "\n", $csv);
+        }
+
+        // Autodetecta separador a partir da primeira linha, sem os campos entre
+        // aspas, que podem ter o outro separador ou uma quebra de linha dentro.
+        $firstLine = (string) strtok((string) preg_replace('/"[^"]*"/', '', substr($csv, 0, 65536)), "\n");
         $separator = (substr_count($firstLine, ';') >= substr_count($firstLine, ',')) ? ';' : ',';
+
+        $unclosedQuote = self::unclosedQuote($csv, $separator);
+        if ($unclosedQuote !== null) {
+            $this->flash('error', "Nada foi importado: há uma aspa (\") sem fechar no arquivo, perto de \"{$unclosedQuote}\". Corrija e importe de novo.");
+            fclose($handle);
+            $this->redirect('/cold-contacts');
+            return;
+        }
+
+        fwrite($handle, $csv);
         rewind($handle);
 
         $inserted = 0;
         $skipped = 0;
+        $tooLong = 0;
         $lineNum = 0;
 
         $limitReached = false;
@@ -164,7 +194,7 @@ class ColdContactController extends Controller
         $pdo = \Core\Database::getInstance();
         $pdo->beginTransaction();
         try {
-            while (($row = fgetcsv($handle, 0, $separator)) !== false) {
+            while (($row = fgetcsv($handle, 0, $separator, '"', '')) !== false) {
                 $lineNum++;
 
                 // Teto de linhas — protege contra arquivos com volume abusivo.
@@ -199,6 +229,12 @@ class ColdContactController extends Controller
                     continue;
                 }
 
+                if (mb_strlen($phone) > self::MAX_PHONE || mb_strlen($name) > self::MAX_NAME) {
+                    $skipped++;
+                    $tooLong++;
+                    continue;
+                }
+
                 $this->coldContacts->create([
                     'phone' => $phone,
                     'name' => $name,
@@ -217,15 +253,54 @@ class ColdContactController extends Controller
 
         fclose($handle);
 
+        $longNote = $tooLong > 0 ? ", {$tooLong} com telefone ou nome longo demais" : '';
         if ($limitReached) {
             $this->flash('warning', "Limite de " . self::MAX_CSV_ROWS . " linhas atingido. {$inserted} contato(s) importado(s); o restante foi ignorado.");
         } elseif ($inserted === 0) {
             $this->flash('warning', 'Nenhum contato válido encontrado no CSV. Verifique o formato: coluna A = Nome, coluna B = Telefone.');
         } else {
-            $this->flash('success', "{$inserted} contato(s) importado(s) com sucesso da lista \"{$tipoLista}\"." . ($skipped > 0 ? " ({$skipped} linha(s) ignorada(s))" : ''));
+            $this->flash('success', "{$inserted} contato(s) importado(s) com sucesso da lista \"{$tipoLista}\"." . ($skipped > 0 ? " ({$skipped} linha(s) ignorada(s){$longNote})" : ''));
         }
 
         $this->redirect('/cold-contacts');
+    }
+
+    /**
+     * Começo do campo em que uma aspa ficou aberta, ou null. O fgetcsv junta nele
+     * as linhas seguintes, e importar assim perderia aqueles contatos dizendo que
+     * deu certo. Anda pelos campos como o fgetcsv e olha só a sintaxe: a aspa que
+     * abre um campo tem que fechar, e a que fecha depois de uma quebra de linha
+     * tem que vir antes do separador ou do fim da linha.
+     */
+    private static function unclosedQuote(string $csv, string $separator): ?string
+    {
+        $fieldEnd = $separator . "\r\n";
+        $length   = strlen($csv);
+        $pos      = 0;
+        while ($pos < $length) {
+            $start = $pos + strspn($csv, " \t\v\f", $pos);
+            if (($csv[$start] ?? '') === '"') {
+                $close = $start + 1;
+                while (($close = strpos($csv, '"', $close)) !== false && ($csv[$close + 1] ?? '') === '"') {
+                    $close += 2;
+                }
+                $after = $close === false ? $length : $close + 1 + strspn($csv, " \t\v\f", $close + 1);
+                $closesField = $after >= $length || str_contains($fieldEnd, $csv[$after]);
+                if ($close === false || (!$closesField && str_contains(substr($csv, $start, $close - $start), "\n"))) {
+                    $beginning = substr($csv, $start + 1, strcspn($csv, $fieldEnd, $start + 1));
+                    return mb_substr(mb_check_encoding($beginning, 'UTF-8') ? $beginning : mb_convert_encoding($beginning, 'UTF-8', 'Windows-1252'), 0, 40);
+                }
+                $pos = $after;
+            }
+            $pos += strcspn($csv, $fieldEnd, $pos) + 1;
+        }
+        return null;
+    }
+
+    // metodo proprio porque o teste nao tem como mandar um upload http de verdade.
+    protected function isHttpUpload(string $path): bool
+    {
+        return is_uploaded_file($path);
     }
 
     /**
@@ -248,6 +323,11 @@ class ColdContactController extends Controller
 
         if (empty($phone) || empty($name)) {
             $this->json(ApiResponse::error('Celular e Nome são obrigatórios.'), 422);
+            return;
+        }
+
+        if (mb_strlen($phone) > self::MAX_PHONE || mb_strlen($name) > self::MAX_NAME) {
+            $this->json(ApiResponse::error('Celular deve ter no máximo ' . self::MAX_PHONE . ' caracteres, e Nome, ' . self::MAX_NAME . '.'), 422);
             return;
         }
 
@@ -358,7 +438,7 @@ class ColdContactController extends Controller
         fputs($out, "\xEF\xBB\xBF");
 
         // Header do CSV
-        fputcsv($out, ['Celular', 'Nome', 'Tipo de lista', 'Telefone enviado', 'Data da mensagem'], ';');
+        fputcsv($out, ['Celular', 'Nome', 'Tipo de lista', 'Telefone enviado', 'Data da mensagem'], ';', '"', '\\');
 
         foreach ($contacts as $c) {
             fputcsv($out, [
@@ -367,7 +447,7 @@ class ColdContactController extends Controller
                 $this->csvSafe(trim($c['tipo_lista'])),
                 $this->csvSafe(trim($c['telefone_enviado'] ?? '')),
                 $c['data_mensagem'] ? date('d/m/Y', strtotime($c['data_mensagem'])) : '',
-            ], ';');
+            ], ';', '"', '\\');
         }
 
         fclose($out);
