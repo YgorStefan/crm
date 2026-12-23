@@ -62,7 +62,16 @@ class Client extends Model
             $params[':assigned_to'] = (int) $filters['assigned_to'];
         }
         if (!empty($filters['search'])) {
-            $sql .= " AND (c.name LIKE :search1 OR c.company LIKE :search2 OR c.email LIKE :search3)";
+            $byNumber = '';
+            $digits   = self::searchDigits((string) $filters['search']);
+            if ($digits !== null) {
+                $byNumber = " OR REGEXP_REPLACE(c.phone, '[^0-9]', '') LIKE :search_phone"
+                          . " OR REGEXP_REPLACE(c.cnpj_cpf, '[^0-9]', '') LIKE :search_doc";
+                // o telefone copiado do whatsapp traz o 55 do pais, que o cadastro nao guarda.
+                $params[':search_phone'] = '%' . preg_replace('/^55(?=\d{10,11}$)/', '', $digits) . '%';
+                $params[':search_doc']   = '%' . $digits . '%';
+            }
+            $sql .= " AND (c.name LIKE :search1 OR c.company LIKE :search2 OR c.email LIKE :search3{$byNumber})";
             $params[':search1'] = '%' . $filters['search'] . '%';
             $params[':search2'] = '%' . $filters['search'] . '%';
             $params[':search3'] = '%' . $filters['search'] . '%';
@@ -73,6 +82,16 @@ class Client extends Model
         }
 
         return ['sql' => $sql, 'params' => $params];
+    }
+
+    /** digitos da busca quando ela e so um numero, com ou sem pontuacao; dois ou menos casariam com quase todo telefone */
+    private static function searchDigits(string $search): ?string
+    {
+        if (preg_match('#^[\d\s()./+-]+$#', $search) !== 1) {
+            return null;
+        }
+        $digits = (string) preg_replace('/\D/', '', $search);
+        return strlen($digits) >= 3 ? $digits : null;
     }
 
     /**
