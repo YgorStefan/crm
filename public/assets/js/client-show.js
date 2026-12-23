@@ -114,18 +114,22 @@
             const cancelBtn = document.getElementById('notes-cancel-btn');
             const errorEl   = document.getElementById('notes-save-error');
             const deleteBtn = document.getElementById('btn-delete-notes');
+            const addBtn    = document.getElementById('btn-add-notes');
+            const actions   = document.getElementById('notes-actions');
 
             if (!btnEdit) return;
 
             let origNotes = textarea?.value || '';
 
-            btnEdit.addEventListener('click', () => {
+            const openEditor = () => {
                 origNotes = textarea?.value || '';
                 if (notesView) notesView.style.display = 'none';
                 if (notesEdit) notesEdit.style.display = '';
                 if (errorEl) errorEl.style.display = 'none';
                 textarea?.focus();
-            });
+            };
+            btnEdit.addEventListener('click', openEditor);
+            addBtn?.addEventListener('click', openEditor);
 
             cancelBtn?.addEventListener('click', () => {
                 if (textarea) textarea.value = origNotes;
@@ -144,6 +148,9 @@
                         return;
                     }
                     if (notesText) notesText.textContent = notes;
+                    if (textarea) textarea.value = notes;
+                    if (actions) actions.style.display = notes ? '' : 'none';
+                    if (addBtn) addBtn.style.display = notes ? 'none' : '';
                     origNotes = notes;
                     if (notesEdit) notesEdit.style.display = 'none';
                     if (notesView) notesView.style.display = '';
@@ -154,7 +161,7 @@
                 });
             };
 
-            saveBtn?.addEventListener('click', () => saveNotes(textarea?.value || ''));
+            saveBtn?.addEventListener('click', () => saveNotes(textarea?.value.trim() || ''));
 
             deleteBtn?.addEventListener('click', () => {
                 if (!confirm('Excluir a nota deste cliente?')) return;

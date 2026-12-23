@@ -112,6 +112,47 @@ test.describe('Clientes', () => {
         expect(dialogs).toHaveLength(2);
     });
 
+    test('a nota se escreve, se edita e se apaga direto na ficha', async ({ page }) => {
+        const client = await createClient(page);
+        const dialogs = answerDialogs(page, [true]);
+        const card = page.locator('#notes-card');
+        const add = card.getByRole('button', { name: 'Adicionar nota' });
+        await page.goto(`/clients/${client.id}`);
+        await expect(card.getByTitle('Editar Nota')).toBeHidden();
+
+        await add.click();
+        await card.locator('textarea').fill('   ');
+        await card.getByRole('button', { name: 'Salvar' }).click();
+        await expect(add).toBeVisible();
+
+        await add.click();
+        await card.locator('textarea').fill('rascunho');
+        await card.getByRole('button', { name: 'Cancelar' }).click();
+        await expect(add).toBeVisible();
+        await expect(card).not.toContainText('rascunho');
+
+        await add.click();
+        await expect(card.locator('textarea')).toHaveValue('');
+        await card.locator('textarea').fill('Prefere contato à tarde');
+        await card.getByRole('button', { name: 'Salvar' }).click();
+        await expect(card.locator('#notes-text')).toHaveText('Prefere contato à tarde');
+        await expect(add).toBeHidden();
+
+        await page.reload();
+        await expect(card.locator('#notes-text')).toHaveText('Prefere contato à tarde');
+        await card.getByTitle('Editar Nota').click();
+        await card.locator('textarea').fill('Prefere contato cedo');
+        await card.getByRole('button', { name: 'Salvar' }).click();
+        await expect(card.locator('#notes-text')).toHaveText('Prefere contato cedo');
+
+        await card.getByTitle('Excluir Nota').click();
+        await expect(add).toBeVisible();
+        await expect(card.getByTitle('Editar Nota')).toBeHidden();
+        expect(dialogs).toEqual(['Excluir a nota deste cliente?']);
+        await page.reload();
+        await expect(add).toBeVisible();
+    });
+
     test('o x do aviso fecha a mensagem na hora', async ({ page }) => {
         // com o relogio parado o aviso nao some sozinho depois de 5s, entao so o clique no x pode tira-lo.
         await page.clock.install();
