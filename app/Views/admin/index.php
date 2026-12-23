@@ -69,7 +69,7 @@ $roleBadges = [
                         <td class="px-5 py-3">
                             <div class="flex items-center gap-3">
                                 <div class="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 flex items-center justify-center font-bold text-sm flex-shrink-0">
-                                    <?= strtoupper(substr($user['name'], 0, 1)) ?>
+                                    <?= name_initial($user['name']) ?>
                                 </div>
                                 <span class="font-medium text-gray-700 dark:text-zinc-200"><?= htmlspecialchars($user['name'], ENT_QUOTES, 'UTF-8') ?></span>
                             </div>

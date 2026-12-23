@@ -38,6 +38,18 @@ class HelpersTest extends TestCase
         $this->assertNull(format_phone(null));
     }
 
+    public function testInicialDoNomeAcentuadoSaiInteira(): void
+    {
+        $this->assertSame('É', name_initial('érica'));
+        $this->assertSame('A', name_initial(' ana'));
+        $this->assertSame('', name_initial(''));
+    }
+
+    public function testInicialSaiEscapadaParaATela(): void
+    {
+        $this->assertSame('&lt;', name_initial('<script>'));
+    }
+
     public function testNavLinkInativoNaoRecebeClasseDeDestaque(): void
     {
         $html = navLink('/clients', '<svg></svg>', 'Clientes', '/tasks');

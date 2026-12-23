@@ -284,6 +284,7 @@ unset($_jsV);
                 <div id="tasks-list" class="divide-y divide-gray-50 dark:divide-zinc-800">
                     <?php
                     $priorityColors = ['low' => 'text-green-600', 'medium' => 'text-yellow-600', 'high' => 'text-red-600'];
+                    $priorityLabels = ['low' => 'Baixa', 'medium' => 'Média', 'high' => 'Alta'];
                     $statusLabels = ['pending' => 'Pendente', 'in_progress' => 'Em andamento', 'done' => 'Concluída', 'cancelled' => 'Cancelada'];
                     ?>
                     <?php if (empty($tasks)): ?>
@@ -299,7 +300,7 @@ unset($_jsV);
                                     <p class="text-xs text-gray-400 dark:text-zinc-500 mt-0.5">
                                         Vence: <?= date('d/m/Y H:i', strtotime($task['due_date'])) ?>
                                         · <span
-                                            class="<?= $priorityColors[$task['priority']] ?? '' ?>"><?= ucfirst($task['priority']) ?></span>
+                                            class="<?= $priorityColors[$task['priority']] ?? '' ?>"><?= $priorityLabels[$task['priority']] ?? '' ?></span>
                                     </p>
                                 </div>
                                 <span class="text-xs bg-gray-100 dark:bg-zinc-800 text-gray-600 dark:text-zinc-300 px-2 py-1 rounded-full flex-shrink-0">

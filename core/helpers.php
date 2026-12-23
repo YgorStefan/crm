@@ -26,6 +26,15 @@ function navLink(string $href, string $svgIcon, string $label, string $currentPa
 }
 
 /**
+ * Primeira letra do nome, maiúscula e já escapada, para o avatar. Por byte, a
+ * letra acentuada saía pela metade e aparecia como um caractere quebrado.
+ */
+function name_initial(string $name): string
+{
+    return htmlspecialchars(mb_strtoupper(mb_substr(trim($name), 0, 1)), ENT_QUOTES, 'UTF-8');
+}
+
+/**
  * Formata telefone brasileiro de 10 (fixo) ou 11 dígitos (celular). O que não
  * tem esse tamanho sai como foi digitado.
  */
