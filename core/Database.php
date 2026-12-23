@@ -85,6 +85,11 @@ class Database
                 self::$instance->exec("SET time_zone = '-03:00'");
 
             } catch (PDOException $e) {
+                // no terminal quem chamou trata o erro: o die() com texto sai com codigo 0,
+                // e a migration que nao rodou passaria por aplicada.
+                if (PHP_SAPI === 'cli') {
+                    throw $e;
+                }
                 // Em produção não tem mensagens de erro do banco para o usuário.
                 // Logamos internamente e mostramos uma mensagem genérica.
                 $env = defined('APP_ENV') ? APP_ENV : 'production';

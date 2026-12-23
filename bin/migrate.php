@@ -14,7 +14,7 @@
  *   3. Filtra os que JÁ estão registrados na tabela _migrations (skip).
  *   4. Para cada pendente:
  *        - .php → require (cada migration é responsável pela própria idempotência)
- *        - .sql → executa cada statement separado por ';' (suporta IF NOT EXISTS)
+ *        - .sql → manda o arquivo inteiro ao banco, que para no primeiro erro (use IF NOT EXISTS)
  *   5. Registra em _migrations com data + hash do arquivo.
  *
  * Modo "baseline" (--baseline):
@@ -38,6 +38,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../core/Database.php';
+require_once __DIR__ . '/../core/ErrorHandler.php';
 
 $mode = 'apply';
 foreach (array_slice($argv, 1) as $arg) {
@@ -52,10 +53,19 @@ foreach (array_slice($argv, 1) as $arg) {
     }
 }
 
+// sem o driver, o erro do pdo nao traz codigo do banco, e o describe() abaixo esconde a causa.
+if (!extension_loaded('pdo_mysql')) {
+    fwrite(STDERR, "[migrate] ERRO: o PHP deste terminal está sem a extensão pdo_mysql.\n");
+    exit(1);
+}
+
 try {
     $pdo = Core\Database::getInstance();
 } catch (Throwable $e) {
-    fwrite(STDERR, "[migrate] ERRO conexão DB: {$e->getMessage()}\n");
+    // o deploy roda o --status e o log dele no github e publico, e a mensagem da senha
+    // recusada traz o usuario e o ip do banco: o describe() so deixa passar a segura.
+    $causa = json_encode(Core\ErrorHandler::describe($e), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    fwrite(STDERR, "[migrate] ERRO conexão DB: {$causa}\n");
     exit(1);
 }
 
@@ -133,11 +143,21 @@ foreach ($pending as $f) {
         if ($ext === 'php') {
             (function () use ($path) { require $path; })();
         } else {
-            $sql = file_get_contents($path);
-            $stmts = array_filter(array_map('trim', preg_split('/;\s*\n/', $sql)));
-            foreach ($stmts as $s) {
-                if ($s === '' || str_starts_with($s, '--')) continue;
-                $pdo->exec($s);
+            // vai inteiro porque quem sabe separar os comandos e o banco: cortar aqui no ponto e
+            // virgula confundia comentario e texto com comando, e um delete podia perder o where.
+            // o pdo so aceita varios comandos juntos com a emulacao ligada.
+            $pdo->setAttribute(PDO::ATTR_EMULATE_PREPARES, true);
+            try {
+                $result = $pdo->query(file_get_contents($path));
+                // cada resultado e lido ate o fim porque o erro de um comando so aparece na
+                // leitura dele: o exec() nao le, e a migration saia como aplicada sem rodar.
+                do {
+                    if ($result->columnCount() > 0) {
+                        $result->fetchAll();
+                    }
+                } while ($result->nextRowset());
+            } finally {
+                $pdo->setAttribute(PDO::ATTR_EMULATE_PREPARES, false);
             }
         }
         $stmt->execute([$f, sha1_file($path)]);

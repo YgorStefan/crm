@@ -240,14 +240,13 @@ Como o autoloader PSR-4 é próprio (`core/bootstrap.php`) e as constantes globa
 
 #### Dívida técnica parkeada em 26/07/2026
 
-Quando a análise entrou no projeto, estes 13 achados já existiam. Ficam em `phpstan-baseline.neon` para não travar o CI, mas **código novo é cobrado no nível cheio**. Consertou algum? `composer analyse:baseline` encolhe o baseline junto.
+Quando a análise entrou no projeto, 13 achados já existiam, e restam estes 12. Ficam em `phpstan-baseline.neon` para não travar o CI, mas **código novo é cobrado no nível cheio**. Consertou algum? `composer analyse:baseline` encolhe o baseline junto.
 
 | Onde | O quê |
 |---|---|
 | `database/migrations/001_migrate_tenant_initial.php` | 7 condições que nunca executam |
 | `scripts/setup_tailwind.php` | 3 comparações impossíveis entre hashes |
 | `core/Router.php` | `$params` é escrita e nunca lida |
-| `bin/migrate.php` | `=== ''` contra texto que nunca é vazio |
 | `database/smoke/bootstrap.php` | `@var` sem nome de variável |
 
 > Formatação (`composer format`, Pint) está instalada mas **não adotada**: reescreveria quase todos os arquivos PHP do projeto, então só entra como commit próprio.
@@ -282,4 +281,4 @@ Com `APP_ENV=production` no `.env` local, o erro deixa de aparecer na tela: o us
 
 ## Licença
 
-MIT, livre para uso educativo e comercial.
+ISC, livre para uso educativo e comercial.
