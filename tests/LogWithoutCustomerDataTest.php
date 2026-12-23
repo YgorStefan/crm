@@ -64,13 +64,14 @@ final class LogWithoutCustomerDataTest extends TestCase
         $pasta = TestLogDir::path('dado');
 
         try {
-            (new Logger($pasta))->error('falha', ['client_id' => 7, 'exception' => $erro]);
+            (new Logger($pasta))->error('falha', ['client_id' => 7, 'exception' => $erro, 'dados' => ['erro' => $erro]]);
             $log = implode('', array_map('file_get_contents', glob($pasta . '/*.log') ?: []));
         } finally {
             TestLogDir::remove($pasta);
         }
 
         $this->assertStringContainsString('"client_id":7,"exception":{"exception":"PDOException","code":23000,', $log);
+        $this->assertStringContainsString('"dados":{"erro":{"exception":"PDOException"', $log);
         $this->assertStringNotContainsString('joana', $log);
     }
 
@@ -82,6 +83,9 @@ final class LogWithoutCustomerDataTest extends TestCase
             'texto do erro'          => ["\$log->error('x', ['m' => (string) \$e]);", true],
             'erro dentro do texto'   => ['$log->error("falhou: {$e}");', true],
             'sem as chaves'          => ['$log->error("falhou: $e");', true],
+            'juntado ao texto'       => ["\$log->error('falhou: ' . \$e);", true],
+            'strval'                 => ["['m' => strval(\$e)]", true],
+            'codigo juntado'         => ["'codigo ' . \$e->getCode()", false],
             'errorInfo inteiro'      => ["['sql' => \$e->errorInfo]", true],
             'errorInfo do statement' => ['$stmt->errorInfo()[2]', true],
             'codigo do driver'       => ['(int) ($e->errorInfo[1] ?? 0)', false],
@@ -99,7 +103,7 @@ final class LogWithoutCustomerDataTest extends TestCase
     private static function levaAMensagem(string $linha): bool
     {
         return preg_match(
-            '/->(getMessage|getTrace|getTraceAsString|__toString)\(|errorInfo(?!\[1\])|\(string\)\s*\$e\b(?!->)|"[^"]*\$e\b(?!->)[^"]*"/',
+            '/->(getMessage|getTrace|getTraceAsString|__toString)\(|errorInfo(?!\[1\])|(\(string\)|\.|strval\()\s*\$e\b(?!->)|"[^"]*\$e\b(?!->)[^"]*"/',
             $linha
         ) === 1;
     }

@@ -96,11 +96,11 @@ class Logger
         $line      = "[{$timestamp}] {$levelPad} — {$safeMessage}";
 
         // o json de uma PDOException leva junto o valor que a pessoa digitou.
-        foreach ($context as $key => $value) {
+        array_walk_recursive($context, static function (mixed &$value): void {
             if ($value instanceof \Throwable) {
-                $context[$key] = ErrorHandler::describe($value);
+                $value = ErrorHandler::describe($value);
             }
-        }
+        });
 
         if (!empty($context)) {
             $line .= '  ' . json_encode($context, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
