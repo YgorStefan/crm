@@ -109,6 +109,9 @@ async function loggedUserAndColega(page: Page, selectId = 'task_assigned_to') {
     };
 }
 
+const DELETE_SERIES_QUESTION =
+    'Esta é a primeira tarefa da série, e excluí-la apaga também as outras, inclusive as concluídas. Excluir a série inteira?';
+
 test.describe('Tarefas / Calendário', () => {
     test.beforeEach(async ({ page }) => {
         await login(page);
@@ -310,6 +313,26 @@ test.describe('Tarefas / Calendário', () => {
         await expect(page.locator('#modalTask')).toBeVisible();
     });
 
+    test('abrir uma tarefa que outra pessoa já excluiu avisa e a tira da tela', async ({ page }) => {
+        const title = `Tarefa E2E ${Date.now()}`;
+        expect(await postFromPage(page, '/tasks/store', { title, due_date: `${nextMonthDate(19)}T09:00` })).toBe(true);
+        await page.reload();
+        await expect(page.locator('#fc-calendar')).toBeVisible();
+        await page.locator('.fc-next-button').click();
+        await page.getByText(title).click();
+        await expect(page.locator('#task_title')).toHaveValue(title);
+        const taskId = await page.locator('#task_id').inputValue();
+        await page.locator('#modalTask button[data-action="close-modal"]').first().click();
+        expect(await postFromPage(page, `/tasks/${taskId}/delete`)).toBe(true);
+        const alerts = collectAlerts(page);
+
+        await page.getByText(title).click();
+
+        await expect.poll(() => alerts).toEqual(['Tarefa não encontrada.']);
+        await expect(page.getByText(title)).toHaveCount(0);
+        await expect(page.locator('#modalTask')).toBeHidden();
+    });
+
     test('a edição que muda só a prioridade manda só a prioridade', async ({ page }) => {
         const task = await openEditOfNewTask(page, 24);
 
@@ -344,6 +367,141 @@ test.describe('Tarefas / Calendário', () => {
 
         await expect(page.locator('#modalTask')).toBeHidden();
         expect((await readTask(page, task.id)).due_date).toBe(`${nextMonthDate(28)} 09:00:00`);
+    });
+
+    test('clicar duas vezes em salvar cria uma tarefa só, e o botão volta a funcionar', async ({ page }) => {
+        const taskTitle = `Tarefa E2E ${Date.now()}`;
+        let stores = 0;
+        // com o google conectado o salvar espera o envio, e e nessa espera que vem o segundo clique.
+        await page.route('**/tasks/store', async (route) => {
+            stores++;
+            await new Promise((resolve) => setTimeout(resolve, 700));
+            await route.continue();
+        });
+        const alerts = collectAlerts(page);
+
+        await page.locator('.fc-next-button').click();
+        await openNewTaskModalOnDay(page, 11);
+        await page.locator('#task_title').fill(taskTitle);
+        await page.locator('#btnSaveTask').dblclick();
+
+        await expect(page.locator('#modalTask')).toBeHidden();
+        await expect(page.getByText(taskTitle)).toHaveCount(1);
+        expect(stores).toBe(1);
+        expect(alerts).toEqual([]);
+
+        await openNewTaskModalOnDay(page, 13);
+        await expect(page.locator('#btnSaveTask')).toBeEnabled();
+        await expect(page.locator('#btnSaveTask')).toHaveText('Salvar');
+    });
+
+    test('excluir a primeira tarefa da série avisa que leva as outras e tira todas da tela', async ({ page }) => {
+        const title = `Série E2E ${Date.now()}`;
+        expect(await postFromPage(page, '/tasks/store', {
+            title, due_date: `${nextMonthDate(2)}T09:00`, recurrence_type: 'weekly',
+        })).toBe(true);
+        await page.reload();
+        await expect(page.locator('#fc-calendar')).toBeVisible();
+        await page.locator('.fc-next-button').click();
+        const occurrences = page.getByText(title);
+        await expect.poll(() => occurrences.count()).toBeGreaterThan(3);
+        const alerts = collectAlerts(page);
+
+        await page.locator(`.fc-daygrid-day[data-date="${nextMonthDate(2)}"]`).getByText(title).click();
+        await expect(page.locator('#modalTaskTitle')).toHaveText('Editar Tarefa');
+        // a tela nao pode depender de recarregar o calendario, que com o google lento leva segundos.
+        await page.route('**/api/tasks/calendar**', (route) => route.abort());
+        await page.locator('#btnDeleteTask').click();
+
+        await expect(occurrences).toHaveCount(0);
+        expect(alerts).toEqual([DELETE_SERIES_QUESTION]);
+    });
+
+    test('excluir a primeira tarefa de uma série já cancelada avisa que leva as concluídas', async ({ page }) => {
+        const title = `Série E2E ${Date.now()}`;
+        expect(await postFromPage(page, '/tasks/store', {
+            title, due_date: `${nextMonthDate(4)}T09:00`, recurrence_type: 'weekly',
+        })).toBe(true);
+        await page.reload();
+        await expect(page.locator('#fc-calendar')).toBeVisible();
+        await page.locator('.fc-next-button').click();
+        const occurrences = page.getByText(title);
+        const onDay = (day: number) => page.locator(`.fc-daygrid-day[data-date="${nextMonthDate(day)}"]`).getByText(title);
+        const alerts = collectAlerts(page);
+
+        await onDay(11).click();
+        await expect(page.locator('#modalTaskTitle')).toHaveText('Editar Tarefa');
+        await page.locator('#btnToggleDone').click();
+        await expect(page.locator('#modalTask')).toBeHidden();
+        await onDay(4).click();
+        await expect(page.locator('#task_due_date')).toHaveValue(`${nextMonthDate(4)}T09:00`);
+        await page.locator('#btnCancelRecurrence').click();
+        await expect(occurrences).toHaveCount(2);
+
+        await onDay(4).click();
+        await expect(page.locator('#modalTask')).toBeVisible();
+        await page.locator('#btnDeleteTask').click();
+
+        await expect(occurrences).toHaveCount(0);
+        expect(alerts.slice(1)).toEqual([DELETE_SERIES_QUESTION]);
+    });
+
+    test('a resposta de um salvamento não fecha nem trava a tarefa aberta depois dele', async ({ page }) => {
+        const [first, second] = [`Tarefa E2E A ${Date.now()}`, `Tarefa E2E B ${Date.now()}`];
+        for (const [title, day] of [[first, 5], [second, 6]] as const) {
+            expect(await postFromPage(page, '/tasks/store', { title, due_date: `${nextMonthDate(day)}T09:00` })).toBe(true);
+        }
+        await page.reload();
+        await expect(page.locator('#fc-calendar')).toBeVisible();
+        await page.locator('.fc-next-button').click();
+        let release = () => {};
+        const held = new Promise<void>((resolve) => { release = resolve; });
+        await page.route('**/tasks/*/update', async (route) => {
+            await held;
+            await route.continue();
+        }, { times: 1 });
+
+        await page.getByText(first).click();
+        await expect(page.locator('#task_title')).toHaveValue(first);
+        await page.locator('#task_title').fill(`${first} mudada`);
+        await page.locator('#btnSaveTask').click();
+        await expect(page.locator('#btnSaveTask')).toHaveText('Salvando...');
+        await page.locator('#modalTask button[data-action="close-modal"]').first().click();
+        await page.getByText(second).click();
+        await expect(page.locator('#task_title')).toHaveValue(second);
+        await expect(page.locator('#btnSaveTask')).toBeEnabled();
+        await page.locator('#task_title').fill(`${second} mudada`);
+
+        const answered = page.waitForResponse((r) => /\/tasks\/\d+\/update$/.test(r.url()));
+        release();
+        await answered;
+        await expect(page.getByText(`${first} mudada`)).toBeVisible();
+        await expect(page.locator('#modalTask')).toBeVisible();
+
+        await page.locator('#btnSaveTask').click();
+        await expect(page.locator('#modalTask')).toBeHidden();
+        await expect(page.getByText(`${second} mudada`)).toBeVisible();
+    });
+
+    test('excluir uma ocorrência da série não fala da série inteira e deixa as outras', async ({ page }) => {
+        const title = `Série E2E ${Date.now()}`;
+        expect(await postFromPage(page, '/tasks/store', {
+            title, due_date: `${nextMonthDate(3)}T09:00`, recurrence_type: 'weekly',
+        })).toBe(true);
+        await page.reload();
+        await expect(page.locator('#fc-calendar')).toBeVisible();
+        await page.locator('.fc-next-button').click();
+        const occurrences = page.getByText(title);
+        await expect.poll(() => occurrences.count()).toBeGreaterThan(3);
+        const before = await occurrences.count();
+        const alerts = collectAlerts(page);
+
+        await page.locator(`.fc-daygrid-day[data-date="${nextMonthDate(10)}"]`).getByText(title).click();
+        await expect(page.locator('#modalTaskTitle')).toHaveText('Editar Tarefa');
+        await page.locator('#btnDeleteTask').click();
+
+        await expect(occurrences).toHaveCount(before - 1);
+        expect(alerts).toEqual(['Excluir esta tarefa permanentemente?']);
     });
 
     test('nova tarefa mostra a mensagem do servidor quando o responsável foi desativado depois de a tela abrir', async ({ page }) => {
@@ -454,6 +612,31 @@ test.describe('Tarefas / tarefa rápida da lista de clientes', () => {
         await expect(page.locator('#qt_title')).toHaveValue('');
         await expect(page.locator('#qt_priority')).toHaveValue('medium');
         await expect(page.locator(`${priority} .cs-label`)).toHaveText('Média');
+    });
+
+    test('clicar de novo em salvar enquanto a tarefa rápida é enviada não manda outra', async ({ page }) => {
+        const taskTitle = `Tarefa E2E ${Date.now()}`;
+        let stores = 0;
+        // com o google conectado o salvar espera o envio, e e nessa espera que vem o segundo clique.
+        await page.route('**/tasks/store', async (route) => {
+            stores++;
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+            // o pedido trocado pelo segundo clique ja foi cancelado pelo navegador.
+            await route.continue().catch(() => undefined);
+        });
+        await page.locator('[data-action="open-quick-task"]').first().click();
+        await page.locator('#qt_title').fill(taskTitle);
+        // pelo mouse, porque o locator espera a navegacao pendente terminar e o segundo clique nao sairia no meio dela.
+        const box = (await page.locator('#modalQuickTask button[type="submit"]').boundingBox())!;
+        const clickSave = () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+
+        await clickSave();
+        await expect.poll(() => stores).toBe(1);
+        await clickSave();
+
+        await expect(page).toHaveURL(/\/clients\/\d+$/);
+        await expect(page.getByText(taskTitle)).toHaveCount(1);
+        expect(stores).toBe(1);
     });
 
     test('a tarefa rápida abre com o prazo de amanhã ao meio-dia no fuso do navegador', async ({ page }) => {

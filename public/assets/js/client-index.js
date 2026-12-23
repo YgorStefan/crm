@@ -25,6 +25,7 @@
         // Escuta no document porque os modais ficam fora do container data-crm-widget
         #wireModals() {
             this.#wireQuickTaskRecurrence();
+            this.#wireQuickTaskSubmit();
 
             document.addEventListener('click', e => {
                 const btn = e.target.closest('[data-action]');
@@ -61,6 +62,7 @@
                     if (type) type.value = 'none';
                     if (lbl)  lbl.textContent = 'Semanal';
                     if (menu) menu.classList.add('hidden');
+                    this.#setQuickTaskSending(false);
                     document.getElementById('modalQuickTask').classList.remove('hidden');
                 }
 
@@ -69,6 +71,20 @@
                     if (target) target.classList.add('hidden');
                 }
             });
+        }
+
+        // o salvar espera o envio ao google, e um segundo clique nessa espera criaria a tarefa de novo.
+        #wireQuickTaskSubmit() {
+            document.querySelector('#modalQuickTask form')?.addEventListener('submit', () => this.#setQuickTaskSending(true));
+            // o voltar do navegador pode devolver a pagina como ela saiu, com o botao travado.
+            window.addEventListener('pageshow', e => { if (e.persisted) this.#setQuickTaskSending(false); });
+        }
+
+        #setQuickTaskSending(sending) {
+            const btn = document.querySelector('#modalQuickTask button[type="submit"]');
+            if (!btn) return;
+            btn.disabled = sending;
+            btn.textContent = sending ? 'Salvando...' : 'Salvar';
         }
 
         #wireQuickTaskRecurrence() {

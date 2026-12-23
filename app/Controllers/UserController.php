@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use Core\Controller;
+use Core\ErrorHandler;
 use Core\Logger;
 use Core\Middleware\CsrfMiddleware;
 use App\Models\GoogleAccount;
@@ -241,11 +242,7 @@ class UserController extends Controller
                 (new GoogleAccount())->markDisconnected($userId);
             }
         } catch (\Throwable $e) {
-            (new Logger())->error('[UserController] desconectar o google do usuario desativado ou rebaixado a leitor', [
-                'user_id'   => $userId,
-                'exception' => $e::class,
-                'message'   => $e->getMessage(),
-            ]);
+            (new Logger())->error('[UserController] desconectar o google do usuario desativado ou rebaixado a leitor', ['user_id' => $userId] + ErrorHandler::describe($e));
         }
     }
 }

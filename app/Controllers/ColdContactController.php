@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use Core\Controller;
+use Core\ErrorHandler;
 use Core\Logger;
 use Core\Middleware\CsrfMiddleware;
 use App\Models\ColdContact;
@@ -395,7 +396,7 @@ class ColdContactController extends Controller
             $deleted = $this->coldContacts->deleteByMonth($yearMonth);
             $this->json(ApiResponse::success(['deleted' => $deleted], token: true));
         } catch (\Throwable $e) {
-            (new Logger())->error('[ColdContact deleteMonth] falha ao excluir mes', ['year_month' => $yearMonth, 'exception' => $e->getMessage()]);
+            (new Logger())->error('[ColdContact deleteMonth] falha ao excluir mes', ['year_month' => $yearMonth] + ErrorHandler::describe($e));
             $this->json(ApiResponse::error('Erro ao excluir mês.'), 500);
         }
     }
@@ -544,7 +545,7 @@ class ColdContactController extends Controller
                 ],
             ]);
         } catch (\Throwable $e) {
-            (new Logger())->error('[ColdContact listJson] falha ao listar contatos', ['year_month' => $yearMonth, 'exception' => $e->getMessage(), 'trace' => $e->getTraceAsString()]);
+            (new Logger())->error('[ColdContact listJson] falha ao listar contatos', ['year_month' => $yearMonth] + ErrorHandler::describe($e));
             $this->json(['contacts' => [], 'pagination' => []]);
         }
     }

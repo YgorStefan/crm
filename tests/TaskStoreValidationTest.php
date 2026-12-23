@@ -373,6 +373,97 @@ class TaskStoreValidationTest extends TestCase
         $this->assertRespondeuErro($this->updateResponse(999), 404, 'Tarefa não encontrada.');
     }
 
+    public function testTituloAcimaDoLimiteViaAjaxRecebe422(): void
+    {
+        $_SERVER['HTTP_X_REQUESTED_WITH'] = 'XMLHttpRequest';
+        $_POST['title'] = str_repeat('é', 201);
+
+        $this->assertRespondeu422($this->storeResponse(), 'Título deve ter no máximo 200 caracteres.');
+        $this->assertNenhumaTarefaGravada();
+    }
+
+    public function testTituloNoLimiteContaLetraENaoByte(): void
+    {
+        $_SERVER['HTTP_X_REQUESTED_WITH'] = 'XMLHttpRequest';
+        $_POST['title'] = str_repeat('é', 200);
+
+        $this->assertSame(200, $this->storeResponse()->status);
+        $this->assertSame(str_repeat('é', 200), $this->unicaTarefa()['title']);
+    }
+
+    public function testEdicaoComTituloAcimaDoLimiteViaAjaxRecebe422(): void
+    {
+        $_SERVER['HTTP_X_REQUESTED_WITH'] = 'XMLHttpRequest';
+        $id = $this->tarefaExistente();
+        $_POST = ['title' => str_repeat('é', 201)];
+
+        $this->assertRespondeu422($this->updateResponse($id), 'Título deve ter no máximo 200 caracteres.');
+        $this->assertSame('Tarefa existente', $this->unicaTarefa()['title']);
+    }
+
+    public function testMoverOcorrenciaParaOHorarioDeOutraDaMesmaSerieRecebe422(): void
+    {
+        $_SERVER['HTTP_X_REQUESTED_WITH'] = 'XMLHttpRequest';
+        $molde = $this->tarefaExistente();
+        $this->pdo->exec("INSERT INTO tasks (assigned_to, created_by, tenant_id, title, due_date, priority, status, recurrence_parent_id)
+            VALUES (1, 1, 1, 'Da serie', '2026-06-22 10:00:00', 'medium', 'pending', {$molde}),
+                   (1, 1, 1, 'Da serie', '2026-06-29 10:00:00', 'medium', 'pending', {$molde})");
+        $id = (int) $this->pdo->query("SELECT id FROM tasks WHERE due_date = '2026-06-22 10:00:00'")->fetchColumn();
+        $_POST = ['due_date' => '2026-06-29T10:00'];
+
+        $this->assertRespondeu422(
+            $this->updateResponse($id),
+            'Esta série já tem uma ocorrência nesse dia e horário, mesmo que cancelada. Escolha outro horário.',
+        );
+        $this->assertSame('2026-06-22 10:00:00', $this->pdo->query("SELECT due_date FROM tasks WHERE id = {$id}")->fetchColumn());
+    }
+
+    /** @return array<string, array{string}> */
+    public static function acoesSobreUmaTarefa(): array
+    {
+        return ['abrir' => ['getTask'], 'editar' => ['update'], 'excluir' => ['destroy'], 'cancelar a serie' => ['cancelRecurrence']];
+    }
+
+    #[PHPUnit\Framework\Attributes\DataProvider('acoesSobreUmaTarefa')]
+    public function testTarefaCanceladaRespondeComoRemovida(string $acao): void
+    {
+        $_SERVER['HTTP_X_REQUESTED_WITH'] = 'XMLHttpRequest';
+        $id = $this->tarefaExistente();
+        $this->pdo->exec("UPDATE tasks SET status = 'cancelled'");
+        $_POST = ['status' => 'done'];
+
+        $resposta = $this->resposta(fn () => (new CapturingTaskController())->$acao(['id' => (string) $id]));
+
+        $this->assertRespondeuErro($resposta, 404, 'Tarefa não encontrada.');
+        $this->assertSame('cancelled', $this->pdo->query('SELECT status FROM tasks')->fetchColumn());
+    }
+
+    /** @return array<string, array{string, ?string, bool}> tipo do molde, status da ocorrencia (null: nao tem) e o esperado */
+    public static function seriesPelaPrimeiraTarefa(): array
+    {
+        return [
+            'serie que segue'                      => ['weekly', 'pending', true],
+            'serie encerrada com uma concluida'    => ['none', 'done', true],
+            'serie so com ocorrencia ja excluida'  => ['yearly', 'cancelled', false],
+            'tarefa comum'                         => ['none', null, false],
+        ];
+    }
+
+    #[PHPUnit\Framework\Attributes\DataProvider('seriesPelaPrimeiraTarefa')]
+    public function testAbrirATarefaDizSeExcluirLevaOutras(string $tipo, ?string $statusDaOcorrencia, bool $esperado): void
+    {
+        $molde = $this->tarefaExistente();
+        $this->pdo->exec("UPDATE tasks SET recurrence_type = '{$tipo}'");
+        if ($statusDaOcorrencia !== null) {
+            $this->pdo->exec("INSERT INTO tasks (assigned_to, created_by, tenant_id, title, due_date, priority, status, recurrence_parent_id)
+                VALUES (1, 1, 1, 'Da serie', '2026-06-22 10:00:00', 'medium', '{$statusDaOcorrencia}', {$molde})");
+        }
+
+        $resposta = $this->resposta(fn () => (new CapturingTaskController())->getTask(['id' => (string) $molde]));
+
+        $this->assertSame($esperado, $resposta->payload['has_occurrences']);
+    }
+
     private function codigoDaRecusaDoModel(callable $acao): int
     {
         try {

@@ -28,7 +28,7 @@ $recurrenceDefault = $recurrenceDefault ?? 'weekly';
 <div class="sm:col-span-2">
     <label for="<?= $p ?>_title" class="block text-sm font-medium text-gray-700 dark:text-zinc-300 mb-1">Título <span
             class="text-red-500">*</span></label>
-    <input type="text" id="<?= $p ?>_title" name="title" required placeholder="O que precisa ser feito?"
+    <input type="text" id="<?= $p ?>_title" name="title" required maxlength="<?= \App\Models\Task::TITLE_MAX_CHARS ?>" placeholder="O que precisa ser feito?"
         class="w-full px-3 py-2 border border-gray-300 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none">
 </div>
 

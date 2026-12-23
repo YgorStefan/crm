@@ -7,6 +7,7 @@ namespace App\Services\Google;
 use App\Models\GoogleAccount;
 use App\Models\GoogleEventDeletion;
 use App\Models\Task;
+use Core\ErrorHandler;
 use Core\Logger;
 
 final class GoogleCalendarSync
@@ -27,8 +28,6 @@ final class GoogleCalendarSync
     // leitura e uma escrita, que cabem com folga no orcamento do envio no feed.
     private const EVENT_OP_BUDGET_MS = 3000;
 
-    // a coluna tasks.title e varchar(200).
-    private const TITLE_MAX_CHARS  = 200;
     private const NO_TITLE         = '(sem título)';
     private const DUPLICATE_KEY    = 1062;
     private const EVENT_ID_PATTERN = '/^[A-Za-z0-9_-]{1,1024}\z/';
@@ -985,7 +984,7 @@ final class GoogleCalendarSync
         $title = trim($summary);
 
         // o corte e por caractere para nao partir um acento ao meio.
-        return $title === '' ? null : mb_substr($title, 0, self::TITLE_MAX_CHARS, 'UTF-8');
+        return $title === '' ? null : mb_substr($title, 0, Task::TITLE_MAX_CHARS, 'UTF-8');
     }
 
     /**
@@ -1491,9 +1490,6 @@ final class GoogleCalendarSync
         if ($taskId !== null) {
             $context['task_id'] = $taskId;
         }
-        $this->logger->error("[GoogleCalendarSync] {$what}", $context + [
-            'exception' => $e::class,
-            'message'   => $e->getMessage(),
-        ]);
+        $this->logger->error("[GoogleCalendarSync] {$what}", $context + ErrorHandler::describe($e));
     }
 }

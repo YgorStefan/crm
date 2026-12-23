@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use Core\Controller;
+use Core\ErrorHandler;
 use Core\Http\ApiResponse;
 use Core\Logger;
 use Core\Middleware\CsrfMiddleware;
@@ -69,11 +70,7 @@ class TaskController extends Controller
                 $googleStatus = 'reconnect';
             }
         } catch (\Throwable $e) {
-            (new Logger())->error('[TaskController] feed do calendario sem o google', [
-                'user_id'   => $userId,
-                'exception' => $e::class,
-                'message'   => $e->getMessage(),
-            ]);
+            (new Logger())->error('[TaskController] feed do calendario sem o google', ['user_id' => $userId] + ErrorHandler::describe($e));
             $googleStatus = 'degraded';
         }
 
@@ -203,10 +200,8 @@ class TaskController extends Controller
             }
         } catch (\Throwable $e) {
             (new Logger())->error('[TaskController] envio ao google depois de salvar', [
-                'user_id'   => (int) ($_SESSION['user']['id'] ?? 0),
-                'exception' => $e::class,
-                'message'   => $e->getMessage(),
-            ]);
+                'user_id' => (int) ($_SESSION['user']['id'] ?? 0),
+            ] + ErrorHandler::describe($e));
         }
     }
 
@@ -232,7 +227,7 @@ class TaskController extends Controller
     public function getTask(array $params = []): void
     {
         $id = (int) ($params['id'] ?? 0);
-        $task = $this->tasks->findById($id);
+        $task = $this->findOpenableTask($id);
 
         if (!$task) {
             $this->json(ApiResponse::error('Tarefa não encontrada.'), 404);
@@ -246,7 +241,19 @@ class TaskController extends Controller
             return;
         }
 
-        $this->json($task);
+        $this->json($task + ['has_occurrences' => $this->tasks->hasOccurrences($id)]);
+    }
+
+    /**
+     * a cancelada nao aparece em tela nenhuma que edite: quem ainda a tem aberta
+     * recebe o mesmo aviso da removida, em vez de salvar no vazio ou traze-la de volta.
+     *
+     * @return array<string, mixed>|false
+     */
+    private function findOpenableTask(int $id): array|false
+    {
+        $task = $this->tasks->findById($id);
+        return is_array($task) && $task['status'] !== 'cancelled' ? $task : false;
     }
 
     /** @param array<string, mixed> $task */
@@ -454,6 +461,10 @@ class TaskController extends Controller
             $this->rejectTaskRequest('Título e prazo são obrigatórios.');
             return;
         }
+        if (mb_strlen($title) > Task::TITLE_MAX_CHARS) {
+            $this->rejectTaskRequest('Título deve ter no máximo ' . Task::TITLE_MAX_CHARS . ' caracteres.');
+            return;
+        }
 
         $dueDate = self::parseDueDate((string) $dueDate);
         if ($dueDate === null) {
@@ -552,7 +563,7 @@ class TaskController extends Controller
     {
         $id = (int) ($params['id'] ?? 0);
 
-        $task = $this->tasks->findById($id);
+        $task = $this->findOpenableTask($id);
         if (!$task) {
             $this->rejectTaskRequest('Tarefa não encontrada.', '/tasks', 404);
             return;
@@ -585,6 +596,10 @@ class TaskController extends Controller
                 $this->rejectTaskRequest('Título é obrigatório.');
                 return;
             }
+            if (mb_strlen($title) > Task::TITLE_MAX_CHARS) {
+                $this->rejectTaskRequest('Título deve ter no máximo ' . Task::TITLE_MAX_CHARS . ' caracteres.');
+                return;
+            }
             $data['title'] = $title;
         }
         if (isset($_POST['due_date'])) {
@@ -610,10 +625,11 @@ class TaskController extends Controller
         try {
             $this->tasks->update($id, $data);
         } catch (\InvalidArgumentException $e) {
-            if ($e->getCode() !== Task::INVALID_ASSIGNEE) {
-                throw $e;
-            }
-            $this->rejectTaskRequest('Responsável inválido.');
+            $this->rejectTaskRequest(match ($e->getCode()) {
+                Task::INVALID_ASSIGNEE  => 'Responsável inválido.',
+                Task::SERIES_DATE_TAKEN => 'Esta série já tem uma ocorrência nesse dia e horário, mesmo que cancelada. Escolha outro horário.',
+                default                 => throw $e,
+            });
             return;
         }
 
@@ -638,7 +654,7 @@ class TaskController extends Controller
     {
         $id = (int) ($params['id'] ?? 0);
 
-        $task = $this->tasks->findById($id);
+        $task = $this->findOpenableTask($id);
         if (!$task) {
             $this->rejectTaskRequest('Tarefa não encontrada.', '/tasks', 404);
             return;
@@ -663,7 +679,7 @@ class TaskController extends Controller
     {
         $id = (int) ($params['id'] ?? 0);
 
-        $task = $this->tasks->findById($id);
+        $task = $this->findOpenableTask($id);
         if (!$task) {
             $this->json(ApiResponse::error('Tarefa não encontrada.'), 404);
             return;

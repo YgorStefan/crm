@@ -392,6 +392,8 @@ final class GoogleAuthTest extends TestCase
         $this->http->respond('oauth2.googleapis.com/token', 400, ['error' => 'invalid_grant', 'error_description' => 'Bad Request']);
 
         $this->expectException(GoogleAccessDenied::class);
+        // o log leva o codigo e nao a mensagem, entao o status http vai no codigo.
+        $this->expectExceptionCode(400);
         $this->auth()->exchangeCode('codigo-falso');
     }
 
@@ -411,6 +413,7 @@ final class GoogleAuthTest extends TestCase
         }
 
         $this->expectException(GoogleUnavailable::class);
+        $this->expectExceptionCode($status);
         $this->auth()->exchangeCode('codigo-falso');
     }
 
@@ -942,6 +945,7 @@ final class GoogleAuthTest extends TestCase
         $erro = $this->capturar(fn () => $this->auth()->accessTokenFor(self::ANA, 1500));
 
         $this->assertInstanceOf(GoogleUnavailable::class, $erro);
+        $this->assertSame($status, $erro->getCode());
         $this->assertSame('active', $this->contaDe(self::ANA)['status']);
     }
 

@@ -13,6 +13,7 @@ use App\Services\Google\GoogleCalendarSync;
 use App\Services\Google\GoogleConfig;
 use App\Services\Google\GoogleUnavailable;
 use Core\Controller;
+use Core\ErrorHandler;
 use Core\Http\ApiResponse;
 use Core\Logger;
 
@@ -290,23 +291,11 @@ class GoogleController extends Controller
 
     private function logFailure(string $what, \Throwable $e): void
     {
-        // so a classe e a mensagem, que o googleauth monta sem token.
-        (new Logger())->warning("[GoogleController] {$what}", [
-            'user_id'   => $this->userId(),
-            'exception' => $e::class,
-            'message'   => $e->getMessage(),
-        ]);
+        (new Logger())->warning("[GoogleController] {$what}", ['user_id' => $this->userId()] + ErrorHandler::describe($e));
     }
 
     private function logUnexpected(string $what, \Throwable $e): void
     {
-        // a mensagem de um erro inesperado pode vir de qualquer camada e nao
-        // tem garantia de sair sem token, entao fica so a classe, o codigo e o lugar.
-        (new Logger())->error("[GoogleController] {$what}", [
-            'user_id'   => $this->userId(),
-            'exception' => $e::class,
-            'code'      => $e->getCode(),
-            'at'        => basename($e->getFile()) . ':' . $e->getLine(),
-        ]);
+        (new Logger())->error("[GoogleController] {$what}", ['user_id' => $this->userId()] + ErrorHandler::describe($e));
     }
 }
