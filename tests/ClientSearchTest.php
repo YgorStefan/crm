@@ -21,6 +21,8 @@ final class ClientSearchTest extends TestCase
             (10, 'Ana', 'Loja 2000', '41999990000', '11122233344', 1, 1, 1),
             (11, 'Bia', NULL, '4133334444', '55666777000188', 1, 1, 1),
             (12, 'Caio', NULL, '(41) 98888-7777', '222.333.444-55', 1, 1, 1),
+            (14, 'Edu', NULL, '4197770000', NULL, 1, 1, 1),
+            (15, 'Fabi', NULL, '41977700001', NULL, 1, 1, 1),
             (13, 'Davi', NULL, '41999990000', '11122233344', 1, 1, 0),
             (20, 'Zeca', NULL, '41999990000', '11122233344', 90, 2, 1)");
         $_SESSION['tenant_id'] = 1;
@@ -44,6 +46,7 @@ final class ClientSearchTest extends TestCase
             'telefone colado com espaco, hifen e marca invisivel de direcao' => ["\u{202A}+55\u{00A0}41\u{00A0}99999\u{2011}0000\u{202C}", ['Ana']],
             'celular como o whatsapp mostra, sem o nono digito' => ['+55 41 9999-0000', ['Ana']],
             'celular sem o nono digito e sem o 55' => ['(41) 9999-0000', ['Ana']],
+            'cadastro sem o nono digito, sem trazer quem so comeca igual' => ['(41) 99777-0000', ['Edu']],
             'telefone com o zero do ddd' => ['041 99999-0000', ['Ana']],
             'fixo com 55 e com zero' => ['+55 (041) 3333-4444', ['Bia']],
             'telefone colado com meia-risca' => ["99999\u{2013}0000", ['Ana']],
