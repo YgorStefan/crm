@@ -35,6 +35,7 @@ define('VIEW_PATH', APP_PATH . DS . 'Views');
 define('APP_URL', 'http://localhost/crm/public');
 define('APP_NAME', 'CRM Teste');
 define('SESSION_LIFETIME', 7200);
+define('MIN_PASSWORD_LENGTH', 8);
 
 // Mesmo autoloader PSR-4 de core/bootstrap.php
 spl_autoload_register(function (string $className): void {

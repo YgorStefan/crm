@@ -29,6 +29,18 @@ class User extends Model
     }
 
     /**
+     * Id de quem já usa este e-mail. uq_users_email é UNIQUE global e vale
+     * também para o usuário desativado, que o findByEmail() do login não vê.
+     */
+    public function emailOwnerId(string $email): ?int
+    {
+        $stmt = $this->db->prepare("SELECT id FROM users WHERE email = :email LIMIT 1");
+        $stmt->execute([':email' => $email]);
+        $id = $stmt->fetchColumn();
+        return $id === false ? null : (int) $id;
+    }
+
+    /**
      * Cria um novo usuário no banco de dados.
      * A senha já deve vir com hash aplicado pelo Controller
      * (usando password_hash($senha, PASSWORD_BCRYPT)).
