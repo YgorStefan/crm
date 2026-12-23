@@ -57,6 +57,11 @@ spl_autoload_register(function (string $className): void {
     }
 });
 
+// em desenvolvimento o php ja mostra o erro na tela, com a pilha.
+if (APP_ENV !== 'development') {
+    (new \Core\ErrorHandler())->register();
+}
+
 // a recusa vem antes do session_start, que por isso espera o autoloader: a
 // sessao nova de um post de outro site, que chega sem o cookie, mandaria um
 // set-cookie que troca o do usuario e o desloga em todas as abas.
