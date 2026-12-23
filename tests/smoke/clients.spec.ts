@@ -195,6 +195,15 @@ test.describe('Clientes', () => {
             await expect(doc).toHaveValue(shown);
         }
 
+        for (const [pasted, shown] of [
+            ['CPF: 111.222.333-96', '111.222.333-96'],
+            ['cnpj 12.abc.345/01de-35', '12.ABC.345/01DE-35'],
+            ['CPF12345000188', 'CP.F12.345/0001-88'],
+        ]) {
+            await doc.fill(pasted);
+            await expect(doc).toHaveValue(shown);
+        }
+
         await page.locator('input[name="name"]').fill(name);
         await doc.fill('12.ABC.345/01DE-36');
         await page.getByRole('button', { name: 'Salvar Cliente' }).click();

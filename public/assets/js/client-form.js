@@ -36,7 +36,11 @@
 
             const cpf = f.querySelector('[name="cnpj_cpf"]');
             cpf?.addEventListener('input', function () {
-                const raw = this.value.toUpperCase().replace(/[^0-9A-Z]/g, '');
+                // o rotulo colado junto sai so com separador depois dele, porque um cnpj
+                // de verdade pode comecar com essas letras.
+                const raw = this.value.toUpperCase()
+                    .replace(/^\s*(CPF|CNPJ)[\s:.-]+/, '')
+                    .replace(/[^0-9A-Z]/g, '');
                 // o cnpj novo pode ter letras, menos nas duas ultimas posicoes.
                 let v = raw.substring(0, 12) + raw.substring(12).replace(/\D/g, '').substring(0, 2);
                 if (v.length <= 11 && !/[A-Z]/.test(v)) {
