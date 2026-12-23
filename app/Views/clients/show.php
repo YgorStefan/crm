@@ -63,23 +63,10 @@ unset($_jsV);
                 </div>
                 <div class="px-5 py-4 space-y-3 text-sm">
                     <?php
-                    // Máscara: CPF/CNPJ armazenado sem máscara no banco
-                    $formatDoc = static function (?string $raw): ?string {
-                        $digits = preg_replace('/\D/', '', (string) $raw);
-                        $len = strlen($digits);
-                        if ($len === 11) {
-                            return sprintf('%s.%s.%s-%s', substr($digits, 0, 3), substr($digits, 3, 3), substr($digits, 6, 3), substr($digits, 9));
-                        }
-                        if ($len === 14) {
-                            return sprintf('%s.%s.%s/%s-%s', substr($digits, 0, 2), substr($digits, 2, 3), substr($digits, 5, 3), substr($digits, 8, 4), substr($digits, 12));
-                        }
-                        return $raw;
-                    };
-
                     $infos = [
                         '📧 E-mail' => $client['email'],
                         '📱 Telefone' => format_phone($client['phone'] ?? null),
-                        '🆔 CPF/CNPJ' => $formatDoc($client['cnpj_cpf'] ?? null),
+                        '🆔 CPF/CNPJ' => format_document($client['cnpj_cpf'] ?? null),
                         '🎂 Nascimento' => !empty($client['birth_date'])
                             ? date('d/m/Y', strtotime($client['birth_date']))
                             : null,

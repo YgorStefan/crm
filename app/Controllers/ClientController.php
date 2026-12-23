@@ -190,7 +190,7 @@ class ClientController extends Controller
             'email' => $this->input('email'),
             'phone' => $this->input('phone'),
             'company' => $this->input('company'),
-            'cnpj_cpf' => $this->input('cnpj_cpf'),
+            'cnpj_cpf' => normalize_document($this->input('cnpj_cpf')),
             'address' => $this->input('address'),
             'address_number'     => $this->input('address_number'),
             'address_complement' => $this->input('address_complement'),
@@ -234,6 +234,10 @@ class ClientController extends Controller
             if (mb_strlen((string) ($data[$field] ?? '')) > $max) {
                 return "{$label} deve ter no máximo {$max} caracteres.";
             }
+        }
+        $document = (string) ($data['cnpj_cpf'] ?? '');
+        if ($document !== '' && !is_valid_document($document)) {
+            return 'CPF ou CNPJ inválido. Confira o número digitado.';
         }
         // deal_value e DECIMAL(12,2) e notes e TEXT, que o banco mede em bytes.
         if (abs(Client::parseMoney((string) ($data['deal_value'] ?? ''))) > 9999999999.99) {

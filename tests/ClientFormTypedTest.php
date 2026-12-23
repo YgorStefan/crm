@@ -15,7 +15,7 @@ final class ClientFormTypedTest extends TestCase
         'email'             => 'repetido@exemplo.teste',
         'phone'             => '41999990000',
         'company'           => 'Loja <b>',
-        'cnpj_cpf'          => '11122233344',
+        'cnpj_cpf'          => '11122233396',
         'birth_date'        => '2000-02-29',
         'zip_code'          => '80010000',
         'address'           => 'Rua Um',
