@@ -38,6 +38,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../core/Database.php';
+require_once __DIR__ . '/../core/ErrorHandler.php';
 
 $mode = 'apply';
 foreach (array_slice($argv, 1) as $arg) {
@@ -52,10 +53,19 @@ foreach (array_slice($argv, 1) as $arg) {
     }
 }
 
+// sem o driver, o erro do pdo nao traz codigo do banco, e o describe() abaixo esconde a causa.
+if (!extension_loaded('pdo_mysql')) {
+    fwrite(STDERR, "[migrate] ERRO: o PHP deste terminal está sem a extensão pdo_mysql.\n");
+    exit(1);
+}
+
 try {
     $pdo = Core\Database::getInstance();
 } catch (Throwable $e) {
-    fwrite(STDERR, "[migrate] ERRO conexão DB: {$e->getMessage()}\n");
+    // o deploy roda o --status e o log dele no github e publico, e a mensagem da senha
+    // recusada traz o usuario e o ip do banco: o describe() so deixa passar a segura.
+    $causa = json_encode(Core\ErrorHandler::describe($e), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    fwrite(STDERR, "[migrate] ERRO conexão DB: {$causa}\n");
     exit(1);
 }
 
