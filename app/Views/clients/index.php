@@ -23,6 +23,9 @@ unset($_jsV);
         <div class="flex items-baseline gap-3 lg:mr-2 flex-shrink-0">
             <h3 class="text-xl font-bold text-gray-800 dark:text-white">Clientes</h3>
             <span class="text-xs text-gray-500 dark:text-zinc-400 whitespace-nowrap"><?= isset($pagination) ? (int) $pagination['total_items'] : count($clients) ?> encontrado(s)</span>
+            <?php if (!empty($removed_count)): ?>
+            <a href="<?= APP_URL ?>/clients/removed" class="text-xs text-gray-500 dark:text-zinc-400 underline hover:text-indigo-600 dark:hover:text-indigo-400 whitespace-nowrap">Removidos (<?= (int) $removed_count ?>)</a>
+            <?php endif; ?>
         </div>
 
         <div class="grid grid-cols-2 lg:flex lg:flex-wrap lg:items-center gap-2 flex-1">

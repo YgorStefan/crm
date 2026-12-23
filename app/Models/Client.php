@@ -262,6 +262,44 @@ class Client extends Model
         return $stmt->rowCount() > 0;
     }
 
+    public function restore(int $id): bool
+    {
+        $stmt = $this->db->prepare(
+            "UPDATE clients SET is_active = 1 WHERE id = :id AND tenant_id = :tenant_id AND is_active = 0"
+        );
+        $stmt->execute([':id' => $id, ':tenant_id' => $this->currentTenantId()]);
+        return $stmt->rowCount() > 0;
+    }
+
+    public function countRemoved(): int
+    {
+        $stmt = $this->db->prepare("SELECT COUNT(*) FROM clients WHERE is_active = 0 AND tenant_id = :tenant_id");
+        $stmt->execute([':tenant_id' => $this->currentTenantId()]);
+        return (int) $stmt->fetchColumn();
+    }
+
+    /**
+     * Clientes removidos, com o ativo que tem o mesmo telefone quando ha um: o
+     * cadastro recusa telefone repetido, e restaurar criaria os dois.
+     */
+    public function findRemoved(): array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT c.id, c.name, c.company, c.email, c.phone, ps.name AS stage_name,
+                    a.id AS same_phone_id, a.name AS same_phone_name
+             FROM clients c
+             LEFT JOIN pipeline_stages ps ON ps.id = c.pipeline_stage_id
+             LEFT JOIN clients a ON a.id = (
+                 SELECT MIN(o.id) FROM clients o
+                 WHERE o.tenant_id = c.tenant_id AND o.is_active = 1 AND o.phone = c.phone
+             )
+             WHERE c.is_active = 0 AND c.tenant_id = :tenant_id
+             ORDER BY c.name, c.id"
+        );
+        $stmt->execute([':tenant_id' => $this->currentTenantId()]);
+        return $stmt->fetchAll();
+    }
+
     /**
      * Atualiza apenas a etapa do funil de um cliente.
      * Chamado via AJAX pelo drag & drop do Kanban.

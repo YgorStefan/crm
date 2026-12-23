@@ -72,6 +72,7 @@ class ClientController extends Controller
 
         $stages = $this->stages->findAllOrdered();
         $users = $this->users->findAllActive();
+        $canRestore = in_array($_SESSION['user']['role'] ?? '', ['admin', 'seller'], true);
 
         $pagination = [
             'current_page' => $page,
@@ -89,6 +90,7 @@ class ClientController extends Controller
             'users'      => $users,
             'filters'    => $filters,
             'pagination' => $pagination,
+            'removed_count' => $canRestore ? $this->clients->countRemoved() : 0,
             'csrf_token' => CsrfMiddleware::getToken(),
         ]);
     }
@@ -252,7 +254,7 @@ class ClientController extends Controller
             return 'Este e-mail já está em uso. Use outro ou deixe o campo em branco.';
         }
         return $owner['removed']
-            ? "Este e-mail é de um cliente removido: {$owner['name']}. Use outro ou deixe o campo em branco."
+            ? "Este e-mail é de um cliente removido: {$owner['name']}. Restaure o cadastro em Clientes, no link Removidos, ou use outro e-mail."
             : "Já existe um cliente cadastrado com este e-mail: {$owner['name']}.";
     }
 
@@ -391,6 +393,48 @@ class ClientController extends Controller
 
         $this->flash('success', 'Cliente removido com sucesso.');
         $this->redirect('/clients');
+    }
+
+    /** Lista os clientes removidos, para restaurar. */
+    public function removed(array $params = []): void
+    {
+        $this->requireRole(['admin', 'seller']);
+
+        $this->render('clients/removed', [
+            'title'      => 'Clientes removidos, ' . APP_NAME,
+            'clients'    => $this->clients->findRemoved(),
+            'csrf_token' => CsrfMiddleware::getToken(),
+        ]);
+    }
+
+    /** Devolve um cliente removido à lista de ativos. */
+    public function restore(array $params = []): void
+    {
+        $this->requireRole(['admin', 'seller']);
+
+        $id = (int) ($params['id'] ?? 0);
+        // juntos pelo mesmo motivo do destroy: restaurado sem a marca, o evento do
+        // google ficaria sem o link da ficha, e nao haveria como repetir a acao.
+        $db = Database::getInstance();
+        $db->beginTransaction();
+        try {
+            $restored = $this->clients->restore($id);
+            if ($restored) {
+                $this->tasks->markClientDescriptionPending($id);
+            }
+            $db->commit();
+        } catch (\Throwable $e) {
+            $db->rollBack();
+            throw $e;
+        }
+
+        if (!$restored) {
+            $this->flash('error', 'Este cliente não está mais na lista de removidos.');
+            $this->redirect('/clients/removed');
+            return;
+        }
+        $this->flash('success', 'Cliente restaurado com sucesso.');
+        $this->redirect('/clients/' . $id);
     }
 
     /**
