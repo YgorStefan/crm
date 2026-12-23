@@ -86,6 +86,7 @@
         #googleBarState = null;
         #googleEvent = null;
         #editInitial = null;
+        #taskOpening = 0;
 
         constructor(el) {
             this.#calendarEl = el.querySelector('#fc-calendar');
@@ -566,7 +567,7 @@
             document.getElementById('task_recurrenceBtnLabel').textContent = 'Semanal';
             document.getElementById('task_recurrenceMenu').classList.add('hidden');
             document.getElementById('btnCancelRecurrence').style.display = 'none';
-            document.getElementById('modalTask').style.display = 'flex';
+            this.#showTaskModal();
         }
 
         async openEditTaskModal(taskId) {
@@ -612,10 +613,28 @@
                 } else {
                     clientLinkEl.style.display = 'none';
                 }
-                document.getElementById('modalTask').style.display = 'flex';
+                this.#showTaskModal();
             } catch (e) {
                 console.error('Erro ao carregar tarefa:', e);
             }
+        }
+
+        // o modal e um so para todas as tarefas, e pode ser fechado e aberto em outra com o
+        // pedido em voo: a resposta so mexe nele se ele ainda esta na abertura do pedido.
+        #showTaskModal() {
+            this.#taskOpening++;
+            this.#setTaskSaving(false);
+            document.getElementById('modalTask').style.display = 'flex';
+        }
+
+        #closeTaskModal(opening) {
+            if (opening === this.#taskOpening) document.getElementById('modalTask').style.display = 'none';
+        }
+
+        #setTaskSaving(saving) {
+            const btn = document.getElementById('btnSaveTask');
+            btn.disabled = saving;
+            btn.textContent = saving ? 'Salvando...' : 'Salvar';
         }
 
         #taskFormValues() {
@@ -650,18 +669,23 @@
                 body.append('recurrence_type', document.getElementById('task_recurrence_type').value);
             }
 
+            // o salvar espera o envio ao google, e um segundo clique nessa espera criaria a tarefa de novo.
+            const opening = this.#taskOpening;
+            this.#setTaskSaving(true);
             try {
                 // o fetch segue redirect, entao sessao caida e tarefa sumida chegam como
                 // 200 com html: so o success do json prova que o servidor gravou.
                 const { ok, data } = await CRM.api.post(url, body);
                 if (ok && data?.success) {
-                    document.getElementById('modalTask').style.display = 'none';
+                    this.#closeTaskModal(opening);
                     this.#calendar.refetchEvents();
                 } else {
                     alert(data?.error || 'Erro ao salvar tarefa. Verifique os campos e tente novamente.');
                 }
             } catch (e) {
                 alert('Erro ao salvar tarefa.');
+            } finally {
+                if (opening === this.#taskOpening) this.#setTaskSaving(false);
             }
         }
 
@@ -669,12 +693,13 @@
             const taskId = document.getElementById('task_id').value;
             if (!taskId) return;
             if (!window.confirm('Excluir esta tarefa permanentemente?')) return;
+            const opening = this.#taskOpening;
             try {
                 const { ok, data } = await CRM.api.post(this.#appUrl + '/tasks/' + taskId + '/delete');
                 if (ok && data?.success) {
                     const ev = this.#calendar.getEventById(taskId);
                     if (ev) ev.remove();
-                    document.getElementById('modalTask').style.display = 'none';
+                    this.#closeTaskModal(opening);
                 } else {
                     alert(data?.error || 'Erro ao excluir tarefa.');
                 }
@@ -688,10 +713,11 @@
             if (!taskId) return;
             const btn = document.getElementById('btnToggleDone');
             const nextStatus = btn.dataset.nextStatus || 'done';
+            const opening = this.#taskOpening;
             try {
                 const { ok, data } = await CRM.api.post(this.#appUrl + '/tasks/' + taskId + '/update', { status: nextStatus });
                 if (ok && data?.success) {
-                    document.getElementById('modalTask').style.display = 'none';
+                    this.#closeTaskModal(opening);
                     this.#calendar.refetchEvents();
                 } else {
                     alert(data?.error || 'Erro ao atualizar tarefa.');
@@ -705,10 +731,11 @@
             const taskId = document.getElementById('task_id').value;
             if (!taskId) return;
             if (!window.confirm('Cancelar a série? As ocorrências pendentes serão removidas. As já concluídas permanecem no histórico.')) return;
+            const opening = this.#taskOpening;
             try {
                 const { ok, data } = await CRM.api.post(this.#appUrl + '/tasks/' + taskId + '/cancel-recurrence');
                 if (ok && data?.success) {
-                    document.getElementById('modalTask').style.display = 'none';
+                    this.#closeTaskModal(opening);
                     this.#calendar.refetchEvents();
                 } else {
                     alert(data?.error || 'Erro ao cancelar série.');

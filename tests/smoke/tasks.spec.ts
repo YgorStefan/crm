@@ -346,6 +346,69 @@ test.describe('Tarefas / Calendário', () => {
         expect((await readTask(page, task.id)).due_date).toBe(`${nextMonthDate(28)} 09:00:00`);
     });
 
+    test('clicar duas vezes em salvar cria uma tarefa só, e o botão volta a funcionar', async ({ page }) => {
+        const taskTitle = `Tarefa E2E ${Date.now()}`;
+        let stores = 0;
+        // com o google conectado o salvar espera o envio, e e nessa espera que vem o segundo clique.
+        await page.route('**/tasks/store', async (route) => {
+            stores++;
+            await new Promise((resolve) => setTimeout(resolve, 700));
+            await route.continue();
+        });
+        const alerts = collectAlerts(page);
+
+        await page.locator('.fc-next-button').click();
+        await openNewTaskModalOnDay(page, 11);
+        await page.locator('#task_title').fill(taskTitle);
+        await page.locator('#btnSaveTask').dblclick();
+
+        await expect(page.locator('#modalTask')).toBeHidden();
+        await expect(page.getByText(taskTitle)).toHaveCount(1);
+        expect(stores).toBe(1);
+        expect(alerts).toEqual([]);
+
+        await openNewTaskModalOnDay(page, 13);
+        await expect(page.locator('#btnSaveTask')).toBeEnabled();
+        await expect(page.locator('#btnSaveTask')).toHaveText('Salvar');
+    });
+
+    test('a resposta de um salvamento não fecha nem trava a tarefa aberta depois dele', async ({ page }) => {
+        const [first, second] = [`Tarefa E2E A ${Date.now()}`, `Tarefa E2E B ${Date.now()}`];
+        for (const [title, day] of [[first, 5], [second, 6]] as const) {
+            expect(await postFromPage(page, '/tasks/store', { title, due_date: `${nextMonthDate(day)}T09:00` })).toBe(true);
+        }
+        await page.reload();
+        await expect(page.locator('#fc-calendar')).toBeVisible();
+        await page.locator('.fc-next-button').click();
+        let release = () => {};
+        const held = new Promise<void>((resolve) => { release = resolve; });
+        await page.route('**/tasks/*/update', async (route) => {
+            await held;
+            await route.continue();
+        }, { times: 1 });
+
+        await page.getByText(first).click();
+        await expect(page.locator('#task_title')).toHaveValue(first);
+        await page.locator('#task_title').fill(`${first} mudada`);
+        await page.locator('#btnSaveTask').click();
+        await expect(page.locator('#btnSaveTask')).toHaveText('Salvando...');
+        await page.locator('#modalTask button[data-action="close-modal"]').first().click();
+        await page.getByText(second).click();
+        await expect(page.locator('#task_title')).toHaveValue(second);
+        await expect(page.locator('#btnSaveTask')).toBeEnabled();
+        await page.locator('#task_title').fill(`${second} mudada`);
+
+        const answered = page.waitForResponse((r) => /\/tasks\/\d+\/update$/.test(r.url()));
+        release();
+        await answered;
+        await expect(page.getByText(`${first} mudada`)).toBeVisible();
+        await expect(page.locator('#modalTask')).toBeVisible();
+
+        await page.locator('#btnSaveTask').click();
+        await expect(page.locator('#modalTask')).toBeHidden();
+        await expect(page.getByText(`${second} mudada`)).toBeVisible();
+    });
+
     test('nova tarefa mostra a mensagem do servidor quando o responsável foi desativado depois de a tela abrir', async ({ page }) => {
         await setE2eAssigneeActive(true);
         try {
@@ -454,6 +517,31 @@ test.describe('Tarefas / tarefa rápida da lista de clientes', () => {
         await expect(page.locator('#qt_title')).toHaveValue('');
         await expect(page.locator('#qt_priority')).toHaveValue('medium');
         await expect(page.locator(`${priority} .cs-label`)).toHaveText('Média');
+    });
+
+    test('clicar de novo em salvar enquanto a tarefa rápida é enviada não manda outra', async ({ page }) => {
+        const taskTitle = `Tarefa E2E ${Date.now()}`;
+        let stores = 0;
+        // com o google conectado o salvar espera o envio, e e nessa espera que vem o segundo clique.
+        await page.route('**/tasks/store', async (route) => {
+            stores++;
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+            // o pedido trocado pelo segundo clique ja foi cancelado pelo navegador.
+            await route.continue().catch(() => undefined);
+        });
+        await page.locator('[data-action="open-quick-task"]').first().click();
+        await page.locator('#qt_title').fill(taskTitle);
+        // pelo mouse, porque o locator espera a navegacao pendente terminar e o segundo clique nao sairia no meio dela.
+        const box = (await page.locator('#modalQuickTask button[type="submit"]').boundingBox())!;
+        const clickSave = () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+
+        await clickSave();
+        await expect.poll(() => stores).toBe(1);
+        await clickSave();
+
+        await expect(page).toHaveURL(/\/clients\/\d+$/);
+        await expect(page.getByText(taskTitle)).toHaveCount(1);
+        expect(stores).toBe(1);
     });
 
     test('a tarefa rápida abre com o prazo de amanhã ao meio-dia no fuso do navegador', async ({ page }) => {
