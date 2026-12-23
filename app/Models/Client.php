@@ -87,7 +87,11 @@ class Client extends Model
     /** digitos da busca quando ela e so um numero, com ou sem pontuacao; dois ou menos casariam com quase todo telefone */
     private static function searchDigits(string $search): ?string
     {
-        if (preg_match('#^[\d\s()./+-]+$#', $search) !== 1) {
+        // o numero copiado de outro programa pode trazer espaco e hifen que nao
+        // quebram linha e marcas invisiveis de direcao; com byte invalido o
+        // preg_replace devolve null, e a busca segue so pelo texto.
+        $plain = preg_replace('/[\p{Z}\p{Pd}\p{Cf}]/u', ' ', $search);
+        if (preg_match('#^[\d\s()./+]+$#', (string) $plain) !== 1) {
             return null;
         }
         $digits = (string) preg_replace('/\D/', '', $search);

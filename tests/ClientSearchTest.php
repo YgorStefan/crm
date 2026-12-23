@@ -41,6 +41,9 @@ final class ClientSearchTest extends TestCase
         return [
             'telefone so com digitos' => ['41999990000', ['Ana']],
             'telefone como aparece no whatsapp' => ['+55 41 99999-0000', ['Ana']],
+            'telefone colado com espaco, hifen e marca invisivel de direcao' => ["\u{202A}+55\u{00A0}41\u{00A0}99999\u{2011}0000\u{202C}", ['Ana']],
+            'telefone colado com meia-risca' => ["99999\u{2013}0000", ['Ana']],
+            'texto com byte invalido nao quebra a busca' => ["41\xFF999", []],
             'telefone com mascara' => ['(41) 99999-0000', ['Ana']],
             'fim do telefone' => ['3333-4444', ['Bia']],
             'telefone gravado com mascara' => ['41988887777', ['Caio']],
