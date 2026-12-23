@@ -313,6 +313,26 @@ test.describe('Tarefas / Calendário', () => {
         await expect(page.locator('#modalTask')).toBeVisible();
     });
 
+    test('abrir uma tarefa que outra pessoa já excluiu avisa e a tira da tela', async ({ page }) => {
+        const title = `Tarefa E2E ${Date.now()}`;
+        expect(await postFromPage(page, '/tasks/store', { title, due_date: `${nextMonthDate(19)}T09:00` })).toBe(true);
+        await page.reload();
+        await expect(page.locator('#fc-calendar')).toBeVisible();
+        await page.locator('.fc-next-button').click();
+        await page.getByText(title).click();
+        await expect(page.locator('#task_title')).toHaveValue(title);
+        const taskId = await page.locator('#task_id').inputValue();
+        await page.locator('#modalTask button[data-action="close-modal"]').first().click();
+        expect(await postFromPage(page, `/tasks/${taskId}/delete`)).toBe(true);
+        const alerts = collectAlerts(page);
+
+        await page.getByText(title).click();
+
+        await expect.poll(() => alerts).toEqual(['Tarefa não encontrada.']);
+        await expect(page.getByText(title)).toHaveCount(0);
+        await expect(page.locator('#modalTask')).toBeHidden();
+    });
+
     test('a edição que muda só a prioridade manda só a prioridade', async ({ page }) => {
         const task = await openEditOfNewTask(page, 24);
 

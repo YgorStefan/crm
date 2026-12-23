@@ -574,8 +574,12 @@
         async openEditTaskModal(taskId) {
             try {
                 const resp = await fetch(this.#appUrl + '/api/tasks/' + taskId);
-                if (!resp.ok) return;
                 const task = await resp.json();
+                if (!resp.ok) {
+                    alert(task.error || 'Erro ao abrir a tarefa.');
+                    this.#calendar.refetchEvents();
+                    return;
+                }
 
                 document.getElementById('modalTaskTitle').textContent = 'Editar Tarefa';
                 document.getElementById('task_id').value = task.id;
