@@ -77,6 +77,50 @@ test.describe('Avisos no canto da tela', () => {
         await expect(toasts(page)).toHaveCount(2);
     });
 
+    test('aba escondida não gasta o aviso do dia: ele aparece quando a pessoa volta', async ({ page }) => {
+        await page.addInitScript(() => {
+            Object.defineProperty(document, 'visibilityState', { get: () => (window as any).visivel ?? 'hidden' });
+        });
+        alerts = [overdue(1), urgent];
+        await open(page);
+        await expect(toasts(page)).toHaveCount(0);
+
+        await page.evaluate(() => {
+            (window as any).visivel = 'visible';
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+        await expect(toasts(page)).toHaveCount(2);
+    });
+
+    test('a remarcada que atrasa de novo no mesmo dia avisa de novo', async ({ page }) => {
+        alerts = [overdue(1), overdue(2)];
+        await open(page);
+        alerts = [overdue(2)];
+        await open(page);
+        await expect(toasts(page)).toHaveCount(0);
+        alerts = [overdue(1), overdue(2)];
+
+        await open(page);
+
+        await expect(toasts(page)).toHaveCount(1);
+        await expect(toasts(page)).toContainText('Visita 1');
+    });
+
+    test('outra pessoa no mesmo navegador recebe o próprio aviso', async ({ page }) => {
+        alerts = [overdue(1)];
+        await open(page);
+        await expect(toasts(page)).toHaveCount(1);
+        await page.route('**/clients', async (route) => {
+            const response = await route.fetch();
+            const body = (await response.text()).replace(/(<meta name="user-id" content=")[^"]*/, '$1999999');
+            await route.fulfill({ response, body });
+        });
+
+        await open(page);
+
+        await expect(toasts(page)).toHaveCount(1);
+    });
+
     test('a dispensada no sino não conta no aviso', async ({ page }) => {
         alerts = [1, 2, 3].map(overdue);
         await page.evaluate(() => localStorage.setItem('crm.notif_dismissed', JSON.stringify(['task_overdue_1'])));

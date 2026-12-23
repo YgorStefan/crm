@@ -5,7 +5,8 @@
         #alerts = [];
         #toasted = new Set();
         #DISMISS_KEY = 'crm.notif_dismissed';
-        #TOASTED_KEY = 'crm.notif_toasted';
+        #toastedKey = 'crm.notif_toasted.' + (document.querySelector('meta[name="user-id"]')?.content || '');
+        #daily = null;
         // o /api/tasks/upcoming manda no maximo 20 atrasadas, entao 20 quer dizer 20 ou mais.
         #OVERDUE_LIMIT = 20;
 
@@ -14,6 +15,9 @@
             this.#render();
             this.#fetchNotifications();
             setInterval(() => this.#fetchNotifications(), 60000);
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') this.#fetchNotifications();
+            });
         }
 
         #bindUI() {
@@ -73,29 +77,34 @@
 
         // atrasada e aniversario avisam uma vez por dia no navegador, porque a cada
         // pagina os avisos cobriam os botoes da tela. o urgente avisa em toda pagina.
-        #takeNew(alerts) {
+        #takeNew(alerts, activeKeys) {
             const today = this.#today();
+            const active = new Set(activeKeys);
             let saved = null;
-            try { saved = JSON.parse(localStorage.getItem(this.#TOASTED_KEY)); } catch (e) { /* sem o registro, avisa */ }
-            const daily = new Set(saved?.day === today ? saved.keys : []);
+            try { saved = JSON.parse(localStorage.getItem(this.#toastedKey)); } catch (e) { /* vale o da pagina */ }
+            saved ??= this.#daily;
+            // a que saiu da resposta sai do registro, para a remarcada que atrasa de novo avisar de novo.
+            const daily = new Set(saved?.day === today ? saved.keys.filter(k => active.has(k)) : []);
+            this.#toasted = new Set([...this.#toasted].filter(k => active.has(k)));
 
             const fresh = alerts.filter(a => {
                 const oncePerDay = a.key.startsWith('task_overdue_') || a.key.startsWith('birthday_');
-                const pageKey = oncePerDay ? today + a.key : a.key;
-                if (this.#toasted.has(pageKey) || (oncePerDay && daily.has(a.key))) return false;
-                this.#toasted.add(pageKey);
-                if (oncePerDay) daily.add(a.key);
+                const seen = oncePerDay ? daily : this.#toasted;
+                if (seen.has(a.key)) return false;
+                seen.add(a.key);
                 return true;
             });
-            if (fresh.length > 0) {
-                try { localStorage.setItem(this.#TOASTED_KEY, JSON.stringify({ day: today, keys: [...daily] })); } catch (e) {}
-            }
+            this.#daily = { day: today, keys: [...daily] };
+            try { localStorage.setItem(this.#toastedKey, JSON.stringify(this.#daily)); } catch (e) {}
             return fresh;
         }
 
-        #toastNew(alerts) {
+        #toastNew(alerts, activeKeys) {
+            // na aba escondida o aviso sumiria em 8 segundos sem ninguem ver, e o
+            // dia ja contaria como avisado.
+            if (document.visibilityState !== 'visible') return;
             const isOverdue = a => a.key.startsWith('task_overdue_');
-            const fresh = this.#takeNew(alerts);
+            const fresh = this.#takeNew(alerts, activeKeys);
             const newOverdue = fresh.filter(isOverdue);
             const toShow = newOverdue.length > 1 ? fresh.filter(a => !isOverdue(a)) : fresh;
 
@@ -164,7 +173,7 @@
                 const dismissed = this.#getDismissed();
                 this.#cleanupDismissed(data.map(i => i.key));
                 this.#alerts = data.filter(item => !dismissed.has(item.key));
-                this.#toastNew(this.#alerts);
+                this.#toastNew(this.#alerts, data.map(i => i.key));
                 this.#render();
             } catch (e) { /* silencia erros de rede */ }
         }
