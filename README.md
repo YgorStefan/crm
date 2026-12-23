@@ -282,4 +282,4 @@ Com `APP_ENV=production` no `.env` local, o erro deixa de aparecer na tela: o us
 
 ## Licença
 
-MIT, livre para uso educativo e comercial.
+ISC, livre para uso educativo e comercial.
