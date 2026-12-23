@@ -86,6 +86,7 @@
         #googleBarState = null;
         #googleEvent = null;
         #editInitial = null;
+        #editHasOccurrences = false;
         #taskOpening = 0;
 
         constructor(el) {
@@ -591,6 +592,7 @@
                 document.getElementById('taskActionBtns').style.display = canEdit ? 'flex' : 'none';
                 document.getElementById('taskRecurrenceRow').style.display = 'none';
                 const isRecurring = (task.recurrence_type && task.recurrence_type !== 'none') || !!task.recurrence_parent_id;
+                this.#editHasOccurrences = task.has_occurrences === true;
                 document.getElementById('btnCancelRecurrence').style.display = canEdit && isRecurring ? '' : 'none';
                 document.getElementById('btnSaveTask').style.display = canEdit ? '' : 'none';
 
@@ -692,13 +694,18 @@
         async #deleteTask() {
             const taskId = document.getElementById('task_id').value;
             if (!taskId) return;
-            if (!window.confirm('Excluir esta tarefa permanentemente?')) return;
+            // as outras ocorrencias dependem da primeira tarefa e somem junto com ela.
+            const question = this.#editHasOccurrences
+                ? 'Esta é a primeira tarefa da série, e excluí-la apaga também as outras, inclusive as concluídas. Excluir a série inteira?'
+                : 'Excluir esta tarefa permanentemente?';
+            if (!window.confirm(question)) return;
             const opening = this.#taskOpening;
             try {
                 const { ok, data } = await CRM.api.post(this.#appUrl + '/tasks/' + taskId + '/delete');
                 if (ok && data?.success) {
-                    const ev = this.#calendar.getEventById(taskId);
-                    if (ev) ev.remove();
+                    this.#calendar.getEvents()
+                        .filter(ev => ev.id === taskId || String(ev.extendedProps.recurrence_parent_id) === taskId)
+                        .forEach(ev => ev.remove());
                     this.#closeTaskModal(opening);
                 } else {
                     alert(data?.error || 'Erro ao excluir tarefa.');

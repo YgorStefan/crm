@@ -109,6 +109,9 @@ async function loggedUserAndColega(page: Page, selectId = 'task_assigned_to') {
     };
 }
 
+const DELETE_SERIES_QUESTION =
+    'Esta é a primeira tarefa da série, e excluí-la apaga também as outras, inclusive as concluídas. Excluir a série inteira?';
+
 test.describe('Tarefas / Calendário', () => {
     test.beforeEach(async ({ page }) => {
         await login(page);
@@ -372,6 +375,57 @@ test.describe('Tarefas / Calendário', () => {
         await expect(page.locator('#btnSaveTask')).toHaveText('Salvar');
     });
 
+    test('excluir a primeira tarefa da série avisa que leva as outras e tira todas da tela', async ({ page }) => {
+        const title = `Série E2E ${Date.now()}`;
+        expect(await postFromPage(page, '/tasks/store', {
+            title, due_date: `${nextMonthDate(2)}T09:00`, recurrence_type: 'weekly',
+        })).toBe(true);
+        await page.reload();
+        await expect(page.locator('#fc-calendar')).toBeVisible();
+        await page.locator('.fc-next-button').click();
+        const occurrences = page.getByText(title);
+        await expect.poll(() => occurrences.count()).toBeGreaterThan(3);
+        const alerts = collectAlerts(page);
+
+        await page.locator(`.fc-daygrid-day[data-date="${nextMonthDate(2)}"]`).getByText(title).click();
+        await expect(page.locator('#modalTaskTitle')).toHaveText('Editar Tarefa');
+        // a tela nao pode depender de recarregar o calendario, que com o google lento leva segundos.
+        await page.route('**/api/tasks/calendar**', (route) => route.abort());
+        await page.locator('#btnDeleteTask').click();
+
+        await expect(occurrences).toHaveCount(0);
+        expect(alerts).toEqual([DELETE_SERIES_QUESTION]);
+    });
+
+    test('excluir a primeira tarefa de uma série já cancelada avisa que leva as concluídas', async ({ page }) => {
+        const title = `Série E2E ${Date.now()}`;
+        expect(await postFromPage(page, '/tasks/store', {
+            title, due_date: `${nextMonthDate(4)}T09:00`, recurrence_type: 'weekly',
+        })).toBe(true);
+        await page.reload();
+        await expect(page.locator('#fc-calendar')).toBeVisible();
+        await page.locator('.fc-next-button').click();
+        const occurrences = page.getByText(title);
+        const onDay = (day: number) => page.locator(`.fc-daygrid-day[data-date="${nextMonthDate(day)}"]`).getByText(title);
+        const alerts = collectAlerts(page);
+
+        await onDay(11).click();
+        await expect(page.locator('#modalTaskTitle')).toHaveText('Editar Tarefa');
+        await page.locator('#btnToggleDone').click();
+        await expect(page.locator('#modalTask')).toBeHidden();
+        await onDay(4).click();
+        await expect(page.locator('#task_due_date')).toHaveValue(`${nextMonthDate(4)}T09:00`);
+        await page.locator('#btnCancelRecurrence').click();
+        await expect(occurrences).toHaveCount(2);
+
+        await onDay(4).click();
+        await expect(page.locator('#modalTask')).toBeVisible();
+        await page.locator('#btnDeleteTask').click();
+
+        await expect(occurrences).toHaveCount(0);
+        expect(alerts.slice(1)).toEqual([DELETE_SERIES_QUESTION]);
+    });
+
     test('a resposta de um salvamento não fecha nem trava a tarefa aberta depois dele', async ({ page }) => {
         const [first, second] = [`Tarefa E2E A ${Date.now()}`, `Tarefa E2E B ${Date.now()}`];
         for (const [title, day] of [[first, 5], [second, 6]] as const) {
@@ -407,6 +461,27 @@ test.describe('Tarefas / Calendário', () => {
         await page.locator('#btnSaveTask').click();
         await expect(page.locator('#modalTask')).toBeHidden();
         await expect(page.getByText(`${second} mudada`)).toBeVisible();
+    });
+
+    test('excluir uma ocorrência da série não fala da série inteira e deixa as outras', async ({ page }) => {
+        const title = `Série E2E ${Date.now()}`;
+        expect(await postFromPage(page, '/tasks/store', {
+            title, due_date: `${nextMonthDate(3)}T09:00`, recurrence_type: 'weekly',
+        })).toBe(true);
+        await page.reload();
+        await expect(page.locator('#fc-calendar')).toBeVisible();
+        await page.locator('.fc-next-button').click();
+        const occurrences = page.getByText(title);
+        await expect.poll(() => occurrences.count()).toBeGreaterThan(3);
+        const before = await occurrences.count();
+        const alerts = collectAlerts(page);
+
+        await page.locator(`.fc-daygrid-day[data-date="${nextMonthDate(10)}"]`).getByText(title).click();
+        await expect(page.locator('#modalTaskTitle')).toHaveText('Editar Tarefa');
+        await page.locator('#btnDeleteTask').click();
+
+        await expect(occurrences).toHaveCount(before - 1);
+        expect(alerts).toEqual(['Excluir esta tarefa permanentemente?']);
     });
 
     test('nova tarefa mostra a mensagem do servidor quando o responsável foi desativado depois de a tela abrir', async ({ page }) => {

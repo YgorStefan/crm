@@ -241,7 +241,7 @@ class TaskController extends Controller
             return;
         }
 
-        $this->json($task);
+        $this->json($task + ['has_occurrences' => $this->tasks->hasOccurrences($id)]);
     }
 
     /**

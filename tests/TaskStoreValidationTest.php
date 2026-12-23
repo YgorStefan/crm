@@ -438,6 +438,32 @@ class TaskStoreValidationTest extends TestCase
         $this->assertSame('cancelled', $this->pdo->query('SELECT status FROM tasks')->fetchColumn());
     }
 
+    /** @return array<string, array{string, ?string, bool}> tipo do molde, status da ocorrencia (null: nao tem) e o esperado */
+    public static function seriesPelaPrimeiraTarefa(): array
+    {
+        return [
+            'serie que segue'                      => ['weekly', 'pending', true],
+            'serie encerrada com uma concluida'    => ['none', 'done', true],
+            'serie so com ocorrencia ja excluida'  => ['yearly', 'cancelled', false],
+            'tarefa comum'                         => ['none', null, false],
+        ];
+    }
+
+    #[PHPUnit\Framework\Attributes\DataProvider('seriesPelaPrimeiraTarefa')]
+    public function testAbrirATarefaDizSeExcluirLevaOutras(string $tipo, ?string $statusDaOcorrencia, bool $esperado): void
+    {
+        $molde = $this->tarefaExistente();
+        $this->pdo->exec("UPDATE tasks SET recurrence_type = '{$tipo}'");
+        if ($statusDaOcorrencia !== null) {
+            $this->pdo->exec("INSERT INTO tasks (assigned_to, created_by, tenant_id, title, due_date, priority, status, recurrence_parent_id)
+                VALUES (1, 1, 1, 'Da serie', '2026-06-22 10:00:00', 'medium', '{$statusDaOcorrencia}', {$molde})");
+        }
+
+        $resposta = $this->resposta(fn () => (new CapturingTaskController())->getTask(['id' => (string) $molde]));
+
+        $this->assertSame($esperado, $resposta->payload['has_occurrences']);
+    }
+
     private function codigoDaRecusaDoModel(callable $acao): int
     {
         try {

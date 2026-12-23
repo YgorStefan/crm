@@ -361,6 +361,16 @@ class Task extends Model
         return $stmt->fetchColumn() !== false;
     }
 
+    /** se apagar esta tarefa leva outras junto, pelo cascade da fk. */
+    public function hasOccurrences(int $id): bool
+    {
+        $stmt = $this->db->prepare(
+            "SELECT 1 FROM tasks WHERE recurrence_parent_id = :id AND tenant_id = :tenant_id AND status <> 'cancelled' LIMIT 1"
+        );
+        $stmt->execute([':id' => $id, ':tenant_id' => $this->currentTenantId()]);
+        return $stmt->fetchColumn() !== false;
+    }
+
     /**
      * roda dentro da transacao de quem chama, com as linhas ja travadas, para a
      * copia e o delete enxergarem as mesmas linhas.
