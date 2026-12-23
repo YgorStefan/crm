@@ -145,7 +145,9 @@ final class ClientFormTypedTest extends TestCase
             'sem etapa'          => [['pipeline_stage_id' => '']],
             'etapa inexistente'  => [['pipeline_stage_id' => '999']],
             'data que nao existe' => [['birth_date' => '2000-02-31']],
-            'telefone repetido'  => [['email' => 'novo@exemplo.teste', 'phone' => '41977776666']],
+            'valor maior que a coluna' => [['deal_value' => '10000000000.00']],
+            'nota maior que a coluna' => [['notes' => str_repeat('ã', 32768)]],
+            'telefone repetido'  => [['phone' => '41977776666']],
         ];
     }
 
@@ -153,7 +155,8 @@ final class ClientFormTypedTest extends TestCase
     #[DataProvider('recusas')]
     public function testTodaRecusaDoCadastroGuardaODigitado(array $campos): void
     {
-        $_POST = $campos + self::DIGITADO;
+        // com o e-mail livre, cada caso so pode ser recusado pelo proprio motivo.
+        $_POST = $campos + ['email' => 'novo@exemplo.teste'] + self::DIGITADO;
         $this->controller()->store();
 
         $this->assertSame('error', $_SESSION['flash']['type']);

@@ -235,6 +235,13 @@ class ClientController extends Controller
                 return "{$label} deve ter no máximo {$max} caracteres.";
             }
         }
+        // deal_value e DECIMAL(12,2) e notes e TEXT, que o banco mede em bytes.
+        if (abs(Client::parseMoney((string) ($data['deal_value'] ?? ''))) > 9999999999.99) {
+            return 'Crédito contratado acima do valor máximo.';
+        }
+        if (strlen((string) ($data['notes'] ?? '')) > 65535) {
+            return 'A nota é longa demais.';
+        }
         foreach (['birth_date' => 'Data de nascimento', 'closed_at' => 'Data de fechamento'] as $field => $label) {
             $value = (string) ($data[$field] ?? '');
             if ($value !== '' && !self::isRealDate($value)) {
