@@ -16,6 +16,25 @@ use App\Services\ClientService;
 
 class ClientController extends Controller
 {
+    // tamanho de cada coluna de clients: o banco recusa o que passa disso, e o
+    // formulario perderia tudo numa tela de erro.
+    private const MAX_LENGTHS = [
+        'name'               => ['Nome', 150],
+        'email'              => ['E-mail', 150],
+        'phone'              => ['Telefone', 20],
+        'company'            => ['Empresa', 150],
+        'cnpj_cpf'           => ['CPF/CNPJ', 20],
+        'address'            => ['Endereço', 255],
+        'address_number'     => ['Número', 20],
+        'address_complement' => ['Complemento', 100],
+        'neighborhood'       => ['Bairro', 100],
+        'city'               => ['Cidade', 100],
+        'state'              => ['UF', 2],
+        'zip_code'           => ['CEP', 10],
+        'source'             => ['Origem', 80],
+        'referido_por'       => ['Indicado por', 150],
+    ];
+
     public function __construct(
         private Client        $clients      = new Client(),
         private PipelineStage $stages       = new PipelineStage(),
@@ -122,19 +141,17 @@ class ClientController extends Controller
 
         $data = $this->clientDataFromRequest($stageId, $stage);
 
+        $error = self::invalidFieldMessage($data) ?? $this->emailInUseMessage($data['email']);
+        if ($error !== null) {
+            $this->flash('error', $error);
+            $this->redirect('/clients/create');
+            return;
+        }
+
         if (!empty($data['phone'])) {
             $existing = $this->clients->findByPhone($data['phone']);
             if ($existing) {
-                $this->flash('error', 'Já existe um cliente cadastrado com este telefone: ' . htmlspecialchars($existing['name'], ENT_QUOTES, 'UTF-8') . '.');
-                $this->redirect('/clients/create');
-                return;
-            }
-        }
-
-        if (!empty($data['email'])) {
-            $existingEmail = $this->clients->findByEmail($data['email']);
-            if ($existingEmail) {
-                $this->flash('error', 'Já existe um cliente cadastrado com este e-mail: ' . htmlspecialchars($existingEmail['name'], ENT_QUOTES, 'UTF-8') . '.');
+                $this->flash('error', 'Já existe um cliente cadastrado com este telefone: ' . $existing['name'] . '.');
                 $this->redirect('/clients/create');
                 return;
             }
@@ -191,6 +208,45 @@ class ClientController extends Controller
             'referido_por' => $this->input('referido_por'),
             'closed_at' => $isVendaFechada ? ($this->inputPost('closed_at') ?: null) : null,
         ];
+    }
+
+    /** @param array<string, mixed> $data saida do clientDataFromRequest */
+    private static function invalidFieldMessage(array $data): ?string
+    {
+        foreach (self::MAX_LENGTHS as $field => [$label, $max]) {
+            if (mb_strlen((string) ($data[$field] ?? '')) > $max) {
+                return "{$label} deve ter no máximo {$max} caracteres.";
+            }
+        }
+        foreach (['birth_date' => 'Data de nascimento', 'closed_at' => 'Data de fechamento'] as $field => $label) {
+            $value = (string) ($data[$field] ?? '');
+            if ($value !== '' && !self::isRealDate($value)) {
+                return "{$label} inválida.";
+            }
+        }
+        return null;
+    }
+
+    private static function isRealDate(string $value): bool
+    {
+        // o php aceita 31 de fevereiro e o empurra para marco, entao a data so
+        // vale quando sai igual ao que entrou.
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+        return $date !== false && $date->format('Y-m-d') === $value;
+    }
+
+    private function emailInUseMessage(string $email, ?int $exceptId = null): ?string
+    {
+        $owner = $email !== '' ? $this->clients->findEmailOwner($email) : null;
+        if ($owner === null || $owner['id'] === $exceptId) {
+            return null;
+        }
+        if ($owner['name'] === null) {
+            return 'Este e-mail já está em uso. Use outro ou deixe o campo em branco.';
+        }
+        return $owner['removed']
+            ? "Este e-mail é de um cliente removido: {$owner['name']}. Use outro ou deixe o campo em branco."
+            : "Já existe um cliente cadastrado com este e-mail: {$owner['name']}.";
     }
 
     /**
@@ -284,13 +340,11 @@ class ClientController extends Controller
 
         $data = $this->clientDataFromRequest($stageId, $stage);
 
-        if (!empty($data['email'])) {
-            $existingEmail = $this->clients->findByEmail($data['email']);
-            if ($existingEmail && (int) $existingEmail['id'] !== $id) {
-                $this->flash('error', 'Já existe um cliente cadastrado com este e-mail: ' . htmlspecialchars($existingEmail['name'], ENT_QUOTES, 'UTF-8') . '.');
-                $this->redirect('/clients/' . $id . '/edit');
-                return;
-            }
+        $error = self::invalidFieldMessage($data) ?? $this->emailInUseMessage($data['email'], $id);
+        if ($error !== null) {
+            $this->flash('error', $error);
+            $this->redirect('/clients/' . $id . '/edit');
+            return;
         }
 
         $this->clients->update($id, $data);

@@ -17,6 +17,11 @@
             return resp.json();
         }
 
+        static #isRealDate([day, month, year]) {
+            const date = new Date(Number(year), Number(month) - 1, Number(day));
+            return date.getMonth() === Number(month) - 1 && date.getDate() === Number(day);
+        }
+
         #applyMasks() {
             const f = this.#form;
 
@@ -124,7 +129,9 @@
                 for (const field of dateFields) {
                     if (!field || !field.value) continue;
                     if (!field.value.includes('/')) continue;
-                    if (!dateRegex.test(field.value)) {
+                    const parts = field.value.split('/');
+                    // o servidor recusa 31 de fevereiro, e a volta de la perderia o formulario preenchido.
+                    if (!dateRegex.test(field.value) || !ClientForm.#isRealDate(parts)) {
                         e.preventDefault();
                         field.focus();
                         const errId = field.name + '_err';
@@ -138,7 +145,6 @@
                         errEl.textContent = 'Data inválida. Use DD/MM/AAAA.';
                         return;
                     }
-                    const parts = field.value.split('/');
                     field.value = parts[2] + '-' + parts[1] + '-' + parts[0];
                 }
             });

@@ -342,18 +342,31 @@ class Client extends Model
     }
 
     /**
-     * Busca cliente por e-mail. uq_clients_email é UNIQUE global (não por
-     * tenant, mesmo padrão de users.email) — usado para checar duplicidade
-     * antes de INSERT/UPDATE em vez de deixar a constraint estourar como
-     * erro de SQL não tratado.
+     * Quem já usa este e-mail. uq_clients_email é UNIQUE global (não por
+     * tenant, mesmo padrão de users.email) e vale também para o cliente
+     * removido, então os dois casos são conferidos antes do INSERT/UPDATE.
+     *
+     * @return array{id: int, name: ?string, removed: bool}|null
+     *         name null quando o cliente é de outra organização
      */
-    public function findByEmail(string $email): array|bool
+    public function findEmailOwner(string $email): ?array
     {
         $stmt = $this->db->prepare(
-            "SELECT id, name FROM clients WHERE email = :email AND is_active = 1 LIMIT 1"
+            "SELECT id, name, is_active, tenant_id FROM clients WHERE email = :email LIMIT 1"
         );
         $stmt->execute([':email' => $email]);
-        return $stmt->fetch();
+        $row = $stmt->fetch();
+        if (!$row) {
+            return null;
+        }
+
+        return [
+            'id'      => (int) $row['id'],
+            // o nome so sai para a propria organizacao, porque a mensagem de
+            // e-mail repetido mostraria um cliente que nao e dela.
+            'name'    => (int) $row['tenant_id'] === $this->currentTenantId() ? (string) $row['name'] : null,
+            'removed' => (int) $row['is_active'] === 0,
+        ];
     }
 
     /**
