@@ -29,6 +29,28 @@ class User extends Model
     }
 
     /**
+     * O que a sessão guarda do usuário. auth_mark muda junto com a senha, e o
+     * AuthMiddleware encerra a sessão em que ela não confere mais.
+     *
+     * @param  array<string, mixed>  $user  linha completa de users
+     * @return array{id: int, name: string, email: string, role: string, password_must_change: bool, auth_mark: string}
+     */
+    public static function sessionData(array $user): array
+    {
+        return [
+            'id'                   => (int) $user['id'],
+            'name'                 => (string) $user['name'],
+            'email'                => (string) $user['email'],
+            'role'                 => (string) $user['role'],
+            // AuthMiddleware usa esta flag para forçar a troca de senha antes de
+            // liberar qualquer outra rota.
+            'password_must_change' => !empty($user['password_must_change']),
+            // resumo do hash, e nao o proprio, que nao precisa ir para o arquivo de sessao.
+            'auth_mark'            => hash('sha256', (string) $user['password_hash']),
+        ];
+    }
+
+    /**
      * Id de quem já usa este e-mail. uq_users_email é UNIQUE global e vale
      * também para o usuário desativado, que o findByEmail() do login não vê.
      */

@@ -38,6 +38,7 @@ class AuthController extends Controller
             'title' => 'Login — ' . APP_NAME,
             'csrf_token' => CsrfMiddleware::getToken(),
             'timeout' => isset($_GET['timeout']),
+            'ended' => isset($_GET['ended']),
             'error' => $flashError,
         ], 'blank');
     }
@@ -93,15 +94,7 @@ class AuthController extends Controller
         session_regenerate_id(true);
 
         // Popula a sessão com os dados necessários em toda a aplicação
-        $_SESSION['user'] = [
-            'id' => $user['id'],
-            'name' => $user['name'],
-            'email' => $user['email'],
-            'role' => $user['role'],
-            // AuthMiddleware usa esta flag para forçar a troca de senha antes de
-            // liberar qualquer outra rota — precisa vir da sessão, não só do banco.
-            'password_must_change' => !empty($user['password_must_change']),
-        ];
+        $_SESSION['user'] = User::sessionData($user);
         $_SESSION['tenant_id']     = (int) $user['tenant_id'];
         $_SESSION['last_activity'] = time();
 

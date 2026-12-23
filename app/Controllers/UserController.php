@@ -167,11 +167,9 @@ class UserController extends Controller
             $this->disconnectGoogle($id);
         }
 
-        // Atualiza a sessão se o admin editou o próprio perfil
+        // o admin que editou o próprio perfil segue logado mesmo com senha nova
         if ($id === (int) ($_SESSION['user']['id'] ?? 0)) {
-            $_SESSION['user']['name']   = $data['name'];
-            $_SESSION['user']['email']  = $data['email'];
-            $_SESSION['user']['role']   = $data['role'];
+            $_SESSION['user'] = User::sessionData((array) $this->users->findById($id));
         }
 
         $this->flash('success', 'Usuário atualizado com sucesso!');
