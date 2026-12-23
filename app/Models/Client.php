@@ -66,10 +66,14 @@ class Client extends Model
             $digits   = self::searchDigits((string) $filters['search']);
             if ($digits !== null) {
                 $byNumber = " OR REGEXP_REPLACE(c.phone, '[^0-9]', '') LIKE :search_phone"
+                          . " OR REGEXP_REPLACE(c.phone, '[^0-9]', '') LIKE :search_mobile"
                           . " OR REGEXP_REPLACE(c.cnpj_cpf, '[^0-9]', '') LIKE :search_doc";
-                // o telefone copiado do whatsapp traz o 55 do pais, que o cadastro nao guarda.
-                $params[':search_phone'] = '%' . preg_replace('/^55(?=\d{10,11}$)/', '', $digits) . '%';
-                $params[':search_doc']   = '%' . $digits . '%';
+                // o cadastro guarda so ddd e numero, sem o 55 do pais nem o zero do ddd. e o
+                // whatsapp mostra muito celular sem o nono digito, que o cadastro tem.
+                $phone = (string) preg_replace('/^(?:55)?0?(?=\d{10,11}$)/', '', $digits);
+                $params[':search_phone']  = '%' . $phone . '%';
+                $params[':search_mobile'] = '%' . preg_replace('/^(\d{2})([6-9]\d{7})$/', '${1}9$2', $phone) . '%';
+                $params[':search_doc']    = '%' . $digits . '%';
             }
             $sql .= " AND (c.name LIKE :search1 OR c.company LIKE :search2 OR c.email LIKE :search3{$byNumber})";
             $params[':search1'] = '%' . $filters['search'] . '%';
